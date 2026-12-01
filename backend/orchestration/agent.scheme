@@ -1,0 +1,37 @@
+        description="Central retry attempt counter managed by the orchestrator.",
+    )
+    details: Optional[dict[str, Any] | str] = Field(
+        default=None,
+        description="Optional structured diagnostic details or error message string.",
+    )
+
+
+class AgentResponse(BaseModel):
+    """Standard output contract returned by every agent."""
+
+    task_id: str = Field(..., min_length=1, description="Task identifier echoed from AgentInput.")
+    agent_name: str = Field(..., min_length=1, description="Canonical agent identifier.")
+    status: AgentStatus = Field(..., description="Agent-level execution status.")
+    result: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Structured agent output payload.",
+    )
+    next_agent: Optional[str] = Field(
+        default=None,
+        description="Advisory next agent hint evaluated by LangGraph conditional routing.",
+    )
+    error: Optional[AgentError] = Field(
+        default=None,
+        description="Error object populated when status is failed or partial.",
+    )
+
+
+class AgentInfo(BaseModel):
+    """Metadata describing a registered agent exposed via /api/v1/agents."""
+
+    name: str
+    role: str
+    description: str
+    is_mock: bool = False
+    status: str = "ready"
+    last_executed_at: Optional[datetime] = None
