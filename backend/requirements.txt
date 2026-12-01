@@ -9,3 +9,6 @@ langchain-core==1.8.4
 
 # Unit testing
 pytest==9.2.0
+
+# Workflow orchestration
+langgraph==1.2.24
