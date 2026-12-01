@@ -45,3 +45,31 @@ def create_initial_state(
     context: Optional[dict[str, Any]] = None,
     session_id: Optional[str] = None,
     max_retries: int = 2,
+) -> WorkflowState:
+    """Create the initial state for a new workflow."""
+
+    return {
+        "workflow_id": workflow_id,
+        "task_id": task_id,
+        "session_id": session_id,
+        "user_request": user_request,
+        "context": context or {},
+        "plan": None,
+        "research_result": None,
+        "analysis_result": None,
+        "decision_result": None,
+        "execution_result": None,
+        "agent_outputs": {},
+        "agents_executed": [],
+        "current_agent": None,
+        "next_agent": None,
+        "status": "pending",
+        "final_result": None,
+        "error": None,
+        "retry_count": 0,
+        "retry_attempts": {},
+        "max_retries": max_retries,
+        "requires_approval": False,
+        "approval_status": "not_required",
+        "approval_comment": None,
+    }
