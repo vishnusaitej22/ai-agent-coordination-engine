@@ -1,0 +1,69 @@
+""Workflow lifecycle manager coordinating DB persistence and LangGraph execution."""
+
+from __future__ import annotations
+
+import os
+from datetime import datetime, timezone
+from typing import Any, Optional
+from uuid import uuid4
+
+from sqlalchemy import desc, func, select
+from sqlalchemy.orm import Session
+
+from backend.api.schemas.agent_schema import AgentError, AgentInfo
+from backend.api.schemas.workflow_schema import (
+    ApprovalDecisionRequest,
+    ApprovalStatus,
+    WorkflowCreateRequest,
+    WorkflowDetailResponse,
+    WorkflowResponse,
+    WorkflowStatus,
+)
+from backend.database.models import (
+    AgentExecutionModel,
+    ApprovalRequestModel,
+    ToolExecutionModel,
+    WorkflowModel,
+    WorkflowTaskModel,
+)
+from backend.orchestration.nodes import OrchestrationDependencies
+from backend.orchestration.state import WorkflowState, create_initial_state
+from backend.workflows.business_workflow import BusinessWorkflowRunner
+
+AGENT_METADATA: dict[str, tuple[str, str]] = {
+    "planning_agent": ("Planning Agent", "Decomposes business requests into structured task plans."),
+    "research_agent": ("Research Agent", "Collects supporting evidence from tools and data sources."),
+    "analysis_agent": ("Analysis Agent", "Identifies trends, comparisons, and analytical findings."),
+    "decision_agent": ("Decision Agent", "Evaluates options and recommends preferred actions."),            agents_executed=list(record.agents_executed or []),
+            approval_status=ApprovalStatus(record.approval_status),
+            retry_count=record.retry_count,
+            final_result=record.final_result,
+            error=AgentError.model_validate(record.error) if record.error else None,
+            created_at=record.created_at,
+            updated_at=record.updated_at,
+        )
+
+    @staticmethod
+    def to_workflow_detail_response(record: WorkflowModel) -> WorkflowDetailResponse:
+        """Convert ORM WorkflowModel into full monitoring detail response."""
+        return WorkflowDetailResponse(
+            workflow_id=record.id,
+            task_id=record.task_id,
+            status=WorkflowStatus(record.status),
+            workflow_type=record.workflow_type,
+            current_agent=record.current_agent,
+            agents_executed=list(record.agents_executed or []),
+            approval_status=ApprovalStatus(record.approval_status),
+            retry_count=record.retry_count,
+            final_result=record.final_result,
+            error=AgentError.model_validate(record.error) if record.error else None,
+            created_at=record.created_at,
+            updated_at=record.updated_at,
+            user_request=record.user_request,
+            context=dict(record.context or {}),
+            plan=record.plan,
+            research_result=record.research_result,
+            analysis_result=record.analysis_result,
+            decision_result=record.decision_result,
+            agent_outputs=dict(record.agent_outputs or {}),
+        )
