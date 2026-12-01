@@ -1,0 +1,35 @@
+            checkpointer=self.checkpointer,
+            entry_node="execution_tool",
+        )
+        self._rejected_resume_graph = build_workflow_graph(
+            deps=self.deps,
+            checkpointer=self.checkpointer,
+            entry_node="response_agent",
+        )
+
+    def run(self, initial_state: WorkflowState) -> WorkflowState:
+        """Execute the full business workflow from start until completion, pause, or failure."""
+        config = {"configurable": {"thread_id": initial_state["workflow_id"]}}
+        return self._main_graph.invoke(initial_state, config=config)
+
+    def resume_after_approval(
+        self,
+        saved_state: WorkflowState,
+        approved: bool,
+        comment: Optional[str] = None,
+    ) -> WorkflowState:
+        """Resume a paused workflow after a human approval decision."""
+        resumed_state: WorkflowState = dict(saved_state)  # type: ignore[assignment]
+        resumed_state["approval_status"] = "approved" if approved else "rejected"
+        resumed_state["approval_comment"] = comment
+        resumed_state["status"] = "running"
+
+        if not approved:
+            resumed_state["execution_result"] = {
+                "status": "skipped",
+                "reason": comment or "Human operator rejected external execution.",
+            }
+
+        config = {"configurable": {"thread_id": resumed_state["workflow_id"]}}
+        graph = self._approved_resume_graph if approved else self._rejected_resume_graph
+        return graph.invoke(resumed_state, config=config)
