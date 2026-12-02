@@ -1,0 +1,188 @@
+"""Tests for M7 workflow orchestration."""
+
+from langgraph.checkpoint.memory import MemorySaver
+from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command
+
+from backend.orchestration.graph import build_workflow, pause_for_approval
+from backend.orchestration.nodes import WorkflowNodes
+from backend.orchestration.routing import (
+    route_after_agent,
+    route_after_approval_gate,
+)
+from backend.orchestration.state import create_initial_state, WorkflowState
+
+
+def test_workflow_graph_constructs_successfully():
+    workflow = build_workflow()
+    graph_nodes = workflow.get_graph().nodes
+
+    expected_nodes = {
+        "planning_agent", "research_agent", "analysis_agent",
+        "decision_agent", "approval_gate", "pause_for_approval",
+        "execution_tool", "response_agent", "save_memory",
+        "handle_failure",
+    }
+
+    assert expected_nodes.issubset(set(graph_nodes))
+
+
+def test_successful_agent_routes_to_next_agent():
+    state = {"status": "running", "retry_attempts": {}, "max_retries": 2}
+    result = route_after_agent(
+        state, current_node="planning_agent",
+        default_next="research_agent",
+    )
+    assert result == "research_agent"
+
+
+def test_failed_agent_retries_within_limit():
+    state = {
+        "status": "failed",
+        "retry_attempts": {"planning_agent": 1},
+        "max_retries": 2,
+    }
+    result = route_after_agent(
+        state, current_node="planning_agent",
+        default_next="research_agent",
+    )
+    assert result == "planning_agent"
+
+
+def test_failed_agent_stops_after_retry_limit():
+    state = {
+        "status": "failed",
+        "retry_attempts": {"planning_agent": 3},
+        "max_retries": 2,
+    }
+    result = route_after_agent(
+        state, current_node="planning_agent",
+        default_next="research_agent",
+    )
+    assert result == "handle_failure"
+
+
+def test_approval_not_required_routes_to_response():
+    state = {
+        "status": "running",
+        "requires_approval": False,
+        "approval_status": "not_required",
+    }
+    assert route_after_approval_gate(state) == "response_agent"
+
+
+def test_pending_approval_routes_to_pause():
+    state = {
+        "status": "waiting_for_approval",
+        "requires_approval": True,
+        "approval_status": "pending",
+    }
+    assert route_after_approval_gate(state) == "pause_for_approval"
+
+
+def test_approved_request_routes_to_execution():
+    state = {
+        "status": "running",
+        "requires_approval": True,
+        "approval_status": "approved",
+    }
+    assert route_after_approval_gate(state) == "execution_tool"
+
+
+def test_rejected_request_routes_to_response():
+    state = {
+        "status": "running",
+        "requires_approval": True,
+        "approval_status": "rejected",
+    }
+    assert route_after_approval_gate(state) == "response_agent"
+
+
+def test_approval_gate_handles_rejection():
+    nodes = WorkflowNodes()
+    state = {
+        "requires_approval": True,
+        "approval_status": "rejected",
+        "approval_comment": "Not approved by the user.",
+    }
+    result = nodes.approval_gate(state)
+
+    assert result["status"] == "running"
+    assert result["approval_status"] == "rejected"
+    assert result["next_agent"] == "response_agent"
+
+
+def run_approval_interrupt(decision):
+    builder = StateGraph(WorkflowState)
+    builder.add_node("pause_for_approval", pause_for_approval)
+    builder.add_edge(START, "pause_for_approval")
+    builder.add_edge("pause_for_approval", END)
+    workflow = builder.compile(checkpointer=MemorySaver())
+
+    config = {"configurable": {"thread_id": f"approval-test-{decision}"}}
+    initial_state = create_initial_state(
+        workflow_id="workflow-test",
+        task_id="task-test",
+        user_request="Test approval workflow",
+    )
+
+    paused_result = workflow.invoke(initial_state, config)
+    assert paused_result["__interrupt__"]
+
+    return workflow.invoke(
+        Command(resume={"decision": decision}),
+        config,
+    )
+
+
+def test_approval_interrupt_resumes_with_approved_decision():
+    result = run_approval_interrupt("approved")
+    assert result["approval_status"] == "approved"
+    assert result["status"] == "running"
+
+
+def test_approval_interrupt_resumes_with_rejected_decision():
+    result = run_approval_interrupt("rejected")
+    assert result["approval_status"] == "rejected"
+    assert result["status"] == "running"
+
+
+class FakeDecisionAgent:
+    def execute(self, input_data):
+        return {
+            "status": "completed",
+            "result": {"recommended_decision": "Option A"},
+            "error": None,
+        }
+
+
+def test_decision_agent_sets_approval_pending_when_required():
+    nodes = WorkflowNodes()
+    nodes.deps.decision_agent = FakeDecisionAgent()
+
+    state = create_initial_state(
+        workflow_id="workflow-test",
+        task_id="task-test",
+        user_request="Choose an option",
+        context={"requires_approval": True},
+    )
+
+    result = nodes.decision_agent(state)
+    assert result["requires_approval"] is True
+    assert result["approval_status"] == "pending"
+
+
+def test_decision_agent_skips_approval_when_not_required():
+    nodes = WorkflowNodes()
+    nodes.deps.decision_agent = FakeDecisionAgent()
+
+    state = create_initial_state(
+        workflow_id="workflow-test",
+        task_id="task-test",
+        user_request="Choose an option",
+        context={"requires_approval": False},
+    )
+
+    result = nodes.decision_agent(state)
+    assert result["requires_approval"] is False
+    assert result["approval_status"] == "not_required"
