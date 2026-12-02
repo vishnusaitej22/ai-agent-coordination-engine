@@ -3,38 +3,35 @@
 
 ## 1. Purpose
 
-The `core` folder contains the basic configuration files required by the AI Agent Coordination and Decision Engine.
+The `core` folder contains the application's configuration and LLM initialization components.
 
-These files help manage application settings and prepare the connection to the selected Large Language Model (LLM).
+These components manage application settings and provide configured language models to backend agents.
 
 ## 2. Files in This Folder
 
 ### settings.py
 
-This file manages the application configuration.
-
-It is responsible for:
+Manages application configuration. It is responsible for:
 - Loading application settings.
 - Reading environment variables.
-- Storing the selected LLM provider and model name.
+- Storing the selected LLM provider and model.
 - Managing API keys securely.
 - Providing configuration to other modules.
 
 ### llm_config.py
 
-This file is responsible for LLM configuration and initialization.
+Responsible for LLM initialization.
 
-It will:
-- Read the LLM settings from `settings.py`.
-- Check whether an LLM provider is configured.
-- Initialize the selected language model.
-- Provide the LLM instance to agents.
+It:
+- Reads LLM settings from `settings.py`.
+- Checks provider and model configuration.
+- Initializes the selected language model.
+- Returns a LangChain `BaseChatModel` instance.
+- Provides a configurable integration point for additional providers.
 
-**Current status:** The basic configuration is implemented. Actual provider initialization will be completed after the team selects the LLM provider and model.
+**Current implementation:** Optional local Ollama integration is available for development and testing. The team's official provider and model selection is still pending.
 
 ## 3. Environment Variables
-
-The application uses environment variables to manage configuration.
 
 | Variable | Purpose |
 |---|---|
@@ -43,26 +40,50 @@ The application uses environment variables to manage configuration.
 | DEBUG | Enable or disable debug mode |
 | LOG_LEVEL | Application logging level |
 | LLM_PROVIDER | Selected LLM provider |
-| LLM_MODEL | Selected LLM model |
-| LLM_API_KEY | API key for the selected provider |
+| LLM_MODEL | Selected model name |
+| LLM_API_KEY | API key for providers that require one |
 | LLM_BASE_URL | Provider API URL, when required |
 
 API keys must be stored in a local `.env` file and must never be committed to GitHub.
 
-## 4. Required Python Packages
+### Example: Local Ollama Configuration
 
-The current core configuration uses:
+For local development with Ollama:
+
+```env
+LLM_PROVIDER=ollama
+LLM_MODEL=llama3.2:3b
+LLM_BASE_URL=http://127.0.0.1:11434
+```
+
+Ollama must be installed and running, and the configured model must be available locally.
+
+The Ollama integration package can be installed with:
+
+```powershell
+python -m pip install "langchain-ollama==1.2.0"
+```
+
+This package is currently an optional local-development dependency and has not yet been added to the team's shared requirements.
+
+## 4. Python Dependencies
+
+The core configuration uses:
 
 - pydantic
 - pydantic-settings
 - python-dotenv
 - langchain-core
 
+Optional Ollama integration:
+
+- langchain-ollama
+
 Python 3.11 is used for local development.
 
 ## 5. How to Use
 
-Other backend modules can access the application settings using:
+Access application settings:
 
 ```python
 from backend.core.settings import get_settings
@@ -72,15 +93,30 @@ settings = get_settings()
 print(settings.app_name)
 ```
 
-The LLM initialization function can be imported using:
+Initialize the configured language model:
 
 ```python
 from backend.core.llm_config import get_llm
+
+llm = get_llm()
+
+response = llm.invoke("Explain the purpose of an AI agent.")
+
+print(response.content)
 ```
 
-The actual LLM connection will work after provider-specific integration is completed.
+The returned model can also be injected into an agent that accepts a `BaseChatModel`, such as the M2 ResponseAgent.
 
-## 6. Current Development Status
+## 6. Error Handling
+
+The LLM configuration raises:
+
+- `ValueError` when the provider is missing.
+- `ValueError` when the selected provider is unsupported.
+- `ValueError` when the Ollama model is missing.
+- `ImportError` when the optional Ollama integration package is unavailable.
+
+## 7. Current Development Status
 
 | Component | Status |
 |---|---|
@@ -88,10 +124,20 @@ The actual LLM connection will work after provider-specific integration is compl
 | Environment variable support | Implemented |
 | Secure API key configuration | Prepared |
 | LLM configuration structure | Implemented |
-| Actual LLM provider integration | Pending team selection |
+| Optional Ollama integration | Implemented and locally tested |
+| Official team provider selection | Pending |
+| Additional provider integrations | Pending |
 
-## 7. Ownership
+## 8. Testing
+
+LLM configuration tests are located in:
+
+`backend/tests/test_llm_config.py`
+
+The tests cover provider validation, model validation, Ollama initialization, default URL handling, and configuration normalization.
+
+## 9. Ownership
 
 **Module Owner:** M2 – LLM Integration and Base Agent Development
 
-Changes to shared configuration should be coordinated with M1 and the relevant team members.
+Changes to shared configuration and provider selection should be coordinated with M1 and the relevant team members.
