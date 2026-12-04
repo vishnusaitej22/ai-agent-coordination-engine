@@ -192,3 +192,13 @@ def test_prompt_contains_evidence_grounding_rules():
         "Never present assumptions or possibilities as"
         in normalized_prompt
     )
+
+    assert (
+        "Do not use identified_problems from analysis_result"
+        in normalized_prompt
+    )
+
+    assert (
+        "No supporting reasons were provided by the Decision Agent."
+        in normalized_prompt
+    )

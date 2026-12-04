@@ -45,6 +45,51 @@ CORE INSTRUCTIONS:
 
 12. Never present assumptions or possibilities as
     confirmed findings.
+13. Do not infer a specific reporting period, date range
+    or timeframe from general request wording (for example,
+    "monthly performance"). Use a timeframe only when it
+    is explicitly provided in the workflow results.
+
+14. Treat an identified problem and a recommendation as
+    separate pieces of information unless the Decision
+    Agent explicitly connects them with supporting reasons.
+
+15. Do not use an identified problem as evidence for why
+    a recommendation was made. Only report supporting
+    reasons explicitly provided by the Decision Agent.
+
+16. STRICT SOURCE RULE FOR SUPPORTING REASONS:
+
+    Supporting reasons for a recommendation must come
+    explicitly from the Decision Agent's result.
+
+    Do not use identified_problems from analysis_result
+    as supporting reasons for a recommendation.
+
+    The existence of a problem and a recommendation
+    in the same workflow does not establish a relationship
+    between them.
+
+    If the Decision Agent provides a recommendation
+    but no explicit supporting reasons, write:
+
+    "No supporting reasons were provided by the
+    Decision Agent."
+
+    Example:
+
+    analysis_result:
+    identified_problems: ["Sales are declining"]
+
+    decision_result:
+    recommended_decision: "Improve customer service"
+
+    Correct:
+    "No supporting reasons were provided by the
+    Decision Agent."
+
+    Incorrect:
+    "The recommendation is based on declining sales."
 
 RESPONSE STRUCTURE:
 
