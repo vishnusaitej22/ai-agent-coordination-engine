@@ -1,4 +1,3 @@
-
 from typing import Any, Literal
 from unittest.mock import Mock
 
@@ -165,4 +164,31 @@ def test_response_agent_extracts_ai_message():
     assert response.status == "completed"
     assert response.result["final_response"] == (
         "The final business recommendation is to improve service."
+    )
+
+def test_prompt_contains_evidence_grounding_rules():
+    """Ensure the response prompt prevents unsupported conclusions."""
+
+    mock_llm = Mock()
+    mock_llm.invoke.return_value = "Test response."
+
+    agent = create_response_agent(mock_llm)
+
+    agent.execute(sample_input())
+
+    prompt = mock_llm.invoke.call_args.args[0]
+
+    # Normalize line breaks and repeated whitespace.
+    normalized_prompt = " ".join(prompt.split())
+
+    assert "Never infer a causal relationship" in normalized_prompt
+
+    assert (
+        "Do not assume that a recommendation will necessarily solve"
+        in normalized_prompt
+    )
+
+    assert (
+        "Never present assumptions or possibilities as"
+        in normalized_prompt
     )
