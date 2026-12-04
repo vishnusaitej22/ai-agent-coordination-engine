@@ -12,3 +12,7 @@ pytest==9.2.0
 
 # Workflow orchestration
 langgraph==1.2.24
+
+# Backend API
+fastapi==0.165.0
+uvicorn==0.55.0
