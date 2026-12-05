@@ -24,3 +24,6 @@ htmlcov/
 
 # Database
 *.db
+
+# M6 local memory data
+backend/data/
