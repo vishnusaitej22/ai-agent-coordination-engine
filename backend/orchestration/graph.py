@@ -3,17 +3,17 @@
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
 
-from backend.orchestration.state import WorkflowState
 from backend.orchestration.nodes import WorkflowNodes
 from backend.orchestration.routing import (
+    route_after_analysis,
+    route_after_approval_gate,
+    route_after_decision,
+    route_after_execution_tool,
     route_after_planning,
     route_after_research,
-    route_after_analysis,
-    route_after_decision,
-    route_after_approval_gate,
-    route_after_execution_tool,
     route_after_response,
 )
+from backend.orchestration.state import WorkflowState
 
 
 def pause_for_approval(state: WorkflowState) -> dict:
@@ -33,17 +33,13 @@ def pause_for_approval(state: WorkflowState) -> dict:
     approval_comment = None
 
     if isinstance(decision, dict):
-        approval_status = str(
-            decision.get("decision", "")
-        ).strip().lower()
+        approval_status = str(decision.get("decision", "")).strip().lower()
         approval_comment = decision.get("comment")
     else:
         approval_status = str(decision).strip().lower()
 
     if approval_status not in {"approved", "rejected"}:
-        raise ValueError(
-            "Approval decision must be 'approved' or 'rejected'."
-        )
+        raise ValueError("Approval decision must be 'approved' or 'rejected'.")
 
     return {
         "approval_status": approval_status,
@@ -60,6 +56,7 @@ def build_workflow(deps=None, checkpointer=None):
     builder = StateGraph(WorkflowState)
 
     # Register workflow nodes.
+    builder.add_node("load_memory", nodes.load_memory)
     builder.add_node("planning_agent", nodes.planning_agent)
     builder.add_node("research_agent", nodes.research_agent)
     builder.add_node("analysis_agent", nodes.analysis_agent)
@@ -71,8 +68,9 @@ def build_workflow(deps=None, checkpointer=None):
     builder.add_node("save_memory", nodes.save_memory)
     builder.add_node("handle_failure", nodes.handle_failure)
 
-    # Workflow entry point.
-    builder.add_edge(START, "planning_agent")
+    # Workflow entry point -> load M6 memory context -> planning.
+    builder.add_edge(START, "load_memory")
+    builder.add_edge("load_memory", "planning_agent")
 
     # Planning -> Research.
     builder.add_conditional_edges(
@@ -159,9 +157,7 @@ def build_workflow(deps=None, checkpointer=None):
     builder.add_edge("save_memory", END)
     builder.add_edge("handle_failure", END)
 
-    workflow_checkpointer = (
-        checkpointer if checkpointer is not None else MemorySaver()
-    )
+    workflow_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
 
     return builder.compile(checkpointer=workflow_checkpointer)
 

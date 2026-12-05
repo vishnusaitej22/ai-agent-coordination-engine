@@ -1,15 +1,243 @@
 ﻿"""LangGraph workflow node implementations."""
 
-import logging
-import sys
-from pathlib import Path
-from typing import Any
-from collections.abc import Mapping
+from __future__ import annotations
 
-from M5.schemas import AgentError, AgentInput
+from collections.abc import Mapping
+import importlib
+import logging
+from pathlib import Path
+import sys
+from typing import Any, Optional, Protocol, runtime_checkable
+
+from M5.schemas import AgentError, AgentInput, AgentResponse
 from backend.orchestration.state import WorkflowState
 
 logger = logging.getLogger(__name__)
+
+
+@runtime_checkable
+class AgentProtocol(Protocol):
+    """Common interface agreed across M1, M2, M4, M5, and M7."""
+
+    def execute(self, input_data: AgentInput | dict[str, Any]) -> AgentResponse | dict[str, Any]:
+        """Execute the agent task and return a structured AgentResponse."""
+
+
+@runtime_checkable
+class MemoryManagerProtocol(Protocol):
+    """Confirmed M6 memory integration interface."""
+
+    def load_context(
+        self,
+        workflow_id: str,
+        session_id: Optional[str],
+        query: str,
+        top_k: int = 5,
+    ) -> dict[str, Any]:
+        """Retrieve short-term, shared, and long-term memory for workflow startup."""
+
+    def save_short_term(
+        self,
+        session_id: str,
+        workflow_id: str,
+        role: str,
+        content: str,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> None:
+        """Persist a short-term conversational entry."""
+
+    def save_shared_output(
+        self,
+        workflow_id: str,
+        agent_name: str,
+        response: Any,
+    ) -> None:
+        """Persist a complete agent response into shared workflow memory."""
+
+    def save_workflow_summary(
+        self,
+        workflow_id: str,
+        user_request: str,
+        final_result: dict[str, Any],
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> Any:
+        """Store completed workflow findings in long-term memory."""
+
+
+class _FallbackMemoryManager:
+    """In-memory M6 fallback used when M6 or ChromaDB is unavailable."""
+
+    def __init__(self) -> None:
+        self._short_term: dict[str, list[dict[str, Any]]] = {}
+        self._shared: dict[str, dict[str, Any]] = {}
+        self._long_term: list[dict[str, Any]] = []
+
+    def load_context(
+        self,
+        workflow_id: str,
+        session_id: Optional[str],
+        query: str,
+        top_k: int = 5,
+    ) -> dict[str, Any]:
+        return {
+            "short_term_history": self.get_short_term(session_id) if session_id else [],
+            "shared_context": self.get_shared_context(workflow_id),
+            "long_term_matches": self.retrieve_long_term(query=query, top_k=top_k),
+        }
+
+    def save_short_term(
+        self,
+        session_id: str,
+        workflow_id: str,
+        role: str,
+        content: str,
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> None:
+        self._short_term.setdefault(session_id, []).append(
+            {
+                "workflow_id": workflow_id,
+                "role": role,
+                "content": content,
+                "metadata": metadata or {},
+            }
+        )
+
+    def get_short_term(self, session_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        return list(self._short_term.get(session_id, [])[-limit:])
+
+    def save_shared_output(
+        self,
+        workflow_id: str,
+        agent_name: str,
+        response: Any,
+    ) -> None:
+        payload = response.model_dump(mode="json") if hasattr(response, "model_dump") else dict(response)
+        self._shared.setdefault(workflow_id, {})[agent_name] = payload
+
+    def get_shared_context(self, workflow_id: str) -> dict[str, Any]:
+        return dict(self._shared.get(workflow_id, {}))
+
+    def save_workflow_summary(
+        self,
+        workflow_id: str,
+        user_request: str,
+        final_result: dict[str, Any],
+        metadata: Optional[dict[str, Any]] = None,
+    ) -> str:
+        self._long_term.append(
+            {
+                "id": workflow_id,
+                "document": user_request,
+                "final_result": final_result,
+                "metadata": metadata or {},
+            }
+        )
+        return workflow_id
+
+    def retrieve_long_term(
+        self,
+        query: str,
+        top_k: int = 5,
+        filters: Optional[dict[str, Any]] = None,
+    ) -> list[dict[str, Any]]:
+        terms = {t for t in query.lower().split() if len(t) > 2}
+        matches = []
+        for item in reversed(self._long_term):
+            text = f"{item.get('document', '')} {item.get('final_result', '')}".lower()
+            if not terms or any(term in text for term in terms):
+                matches.append(item)
+            if len(matches) >= top_k:
+                break
+        return matches
+
+
+class _FallbackPlanningAgent:
+    """Contract-compliant Planning Agent fallback until M4 PlanningAgent is merged."""
+
+    is_mock = True
+
+    def execute(self, input_data: AgentInput) -> AgentResponse:
+        return AgentResponse(
+            task_id=input_data.task_id,
+            agent_name="planning_agent",
+            status="completed",
+            result={
+                "objective": input_data.user_request,
+                "steps": [
+                    {"step": 1, "title": "Gather relevant evidence", "agent": "research_agent"},
+                    {"step": 2, "title": "Analyze metrics and trends", "agent": "analysis_agent"},
+                    {"step": 3, "title": "Evaluate options and recommend", "agent": "decision_agent"},
+                ],
+                "criteria": ["benefit", "cost", "risk"],
+            },
+            next_agent="research_agent",
+            error=None,
+        )
+
+
+class _FallbackResearchAgent:
+    """Contract-compliant Research Agent fallback until M4 ResearchAgent is merged."""
+
+    is_mock = True
+
+    def execute(self, input_data: AgentInput) -> AgentResponse:
+        ctx = input_data.context or {}
+        supplied_data = ctx.get("research_data")
+        if isinstance(supplied_data, dict) and supplied_data:
+            research_payload = dict(supplied_data)
+        else:
+            research_payload = {
+                "previous_sales": 50000,
+                "current_sales": 42000,
+                "customer_complaints": 18,
+                "customer_satisfaction": 76,
+                "query": input_data.user_request,
+                "is_sample_data": True,
+                "suggested_options": [
+                    {"name": "Optimize Marketing & Retention", "cost": 10, "benefit": 28, "risk": 4},
+                    {"name": "Targeted Pricing Adjustment", "cost": 14, "benefit": 22, "risk": 6},
+                ],
+            }
+
+        return AgentResponse(
+            task_id=input_data.task_id,
+            agent_name="research_agent",
+            status="completed",
+            result=research_payload,
+            next_agent="analysis_agent",
+            error=None,
+        )
+
+
+class _FallbackResponseAgent:
+    """Contract-compliant Response Agent fallback when no LLM provider is configured."""
+
+    is_mock = True
+
+    def execute(self, input_data: AgentInput) -> AgentResponse:
+        ctx = input_data.context or {}
+        analysis = ctx.get("analysis_result") or {}
+        decision = ctx.get("decision_result") or {}
+        execution = ctx.get("execution_result")
+
+        recommendation = decision.get("recommended_decision") or decision.get("recommended_option")
+        reasoning = decision.get("reasoning")
+        summary = analysis.get("analysis_summary") or f"Completed workflow for: {input_data.user_request}"
+
+        return AgentResponse(
+            task_id=input_data.task_id,
+            agent_name="response_agent",
+            status="completed",
+            result={
+                "summary": summary,
+                "key_findings": analysis.get("key_findings", []),
+                "recommendation": recommendation,
+                "supporting_reasons": reasoning,
+                "execution_result": execution,
+            },
+            next_agent=None,
+            error=None,
+        )
 
 
 class WorkflowNodeDependencies:
@@ -30,8 +258,46 @@ class WorkflowNodeDependencies:
         self.analysis_agent = analysis_agent
         self.decision_agent = decision_agent
         self.response_agent = response_agent
-        self.execution_tools = execution_tools or {}
+        self.execution_tools = execution_tools if execution_tools is not None else {}
         self.memory_manager = memory_manager
+
+
+def _try_load_agent(module_path: str, class_name: str):
+    """Attempt to import and instantiate a specialized agent if present."""
+    try:
+        mod = importlib.import_module(module_path)
+        cls = getattr(mod, class_name, None)
+        return cls() if cls is not None else None
+    except Exception:
+        return None
+
+
+def _try_load_response_agent():
+    """Load M2's ResponseAgent when an LLM provider is configured."""
+    try:
+        from backend.agents.response_agent import ResponseAgent
+        from backend.core.llm_config import get_llm
+
+        llm = get_llm()
+        return ResponseAgent(
+            input_schema=AgentInput,
+            response_schema=AgentResponse,
+            error_schema=AgentError,
+            llm=llm,
+        )
+    except Exception:
+        return None
+
+
+def _try_load_memory_manager():
+    """Load M6's MemoryManager, falling back to an in-memory adapter if unavailable."""
+    try:
+        from backend.memory.memory_manager import MemoryManager
+
+        return MemoryManager()
+    except Exception as exc:
+        logger.warning("Falling back to in-memory M6 adapter: %s", exc)
+        return _FallbackMemoryManager()
 
 
 class WorkflowNodes:
@@ -45,9 +311,22 @@ class WorkflowNodes:
         if m5_path not in sys.path:
             sys.path.insert(0, m5_path)
 
+        if self.deps.planning_agent is None:
+            self.deps.planning_agent = (
+                _try_load_agent("backend.agents.planning_agent", "PlanningAgent")
+                or _FallbackPlanningAgent()
+            )
+
+        if self.deps.research_agent is None:
+            self.deps.research_agent = (
+                _try_load_agent("backend.agents.research_agent", "ResearchAgent")
+                or _FallbackResearchAgent()
+            )
+
         if self.deps.analysis_agent is None:
             try:
                 from M5.analysis_agent import AnalysisAgent
+
                 self.deps.analysis_agent = AnalysisAgent()
             except Exception:
                 logger.exception("Could not initialize M5 AnalysisAgent")
@@ -55,34 +334,49 @@ class WorkflowNodes:
         if self.deps.decision_agent is None:
             try:
                 from M5.decision_agent import DecisionAgent
+
                 self.deps.decision_agent = DecisionAgent()
             except Exception:
                 logger.exception("Could not initialize M5 DecisionAgent")
 
-        # Only explicitly approved M3 tools can be executed.
+        if self.deps.response_agent is None:
+            self.deps.response_agent = _try_load_response_agent() or _FallbackResponseAgent()
+
+        if self.deps.memory_manager is None:
+            self.deps.memory_manager = _try_load_memory_manager()
+
+        # Load explicitly allowlisted M3 tools from backend/tools and M3_Tools.
         if not self.deps.execution_tools:
+            tools: dict[str, Any] = {}
+            try:
+                from backend.tools.tool_registry import TOOL_REGISTRY
+
+                tools.update(TOOL_REGISTRY)
+            except Exception:
+                logger.warning("Could not load backend.tools.tool_registry")
+
             try:
                 from M3_Tools.tools import (
-                    calculate_total,
                     calculate_average,
                     calculate_percentage,
-                    compare_values,
+                    calculate_total,
                     calculate_weighted_score,
-                    evaluate_risk,
                     compare_options,
+                    compare_values,
+                    evaluate_risk,
                 )
 
-                self.deps.execution_tools = {
-                    "calculate_total": calculate_total,
-                    "calculate_average": calculate_average,
-                    "calculate_percentage": calculate_percentage,
-                    "compare_values": compare_values,
-                    "calculate_weighted_score": calculate_weighted_score,
-                    "evaluate_risk": evaluate_risk,
-                    "compare_options": compare_options,
-                }
+                tools.setdefault("calculate_total", calculate_total)
+                tools.setdefault("calculate_average", calculate_average)
+                tools.setdefault("calculate_percentage", calculate_percentage)
+                tools.setdefault("compare_values", compare_values)
+                tools.setdefault("calculate_weighted_score", calculate_weighted_score)
+                tools.setdefault("evaluate_risk", evaluate_risk)
+                tools.setdefault("compare_options", compare_options)
             except Exception:
-                logger.exception("Could not load M3 execution tools")
+                logger.warning("Could not load M3_Tools.tools")
+
+            self.deps.execution_tools = tools
 
     @staticmethod
     def _error(code: str, message: str, details=None) -> dict[str, Any]:
@@ -110,16 +404,20 @@ class WorkflowNodes:
             state.get("task_id"),
         )
 
+        error_payload = self._error(
+            code,
+            f"{agent_name} could not complete its operation.",
+            str(exc),
+        )
+        error_payload["agent_name"] = agent_name
+        error_payload["retry_attempt"] = attempts[agent_name]
+
         return {
             "status": "failed",
             "current_agent": agent_name,
             "retry_attempts": attempts,
             "retry_count": sum(attempts.values()),
-            "error": self._error(
-                code,
-                f"{agent_name} could not complete its operation.",
-                str(exc),
-            ),
+            "error": error_payload,
         }
 
     @staticmethod
@@ -131,14 +429,14 @@ class WorkflowNodes:
             return dict(response)
         raise TypeError("Agent response must be a dictionary or Pydantic model.")
 
-    def _run_agent(
+    def _run_agent_with_response(
         self,
         agent,
         agent_name: str,
         state: WorkflowState,
         context_updates=None,
-    ) -> dict[str, Any]:
-        """Execute an agent through the common M5 AgentInput contract."""
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        """Execute an agent through AgentInput and return (result, full_response_dict)."""
         if agent is None:
             raise RuntimeError(f"{agent_name} is not configured.")
 
@@ -153,6 +451,8 @@ class WorkflowNodes:
 
         response = agent.execute(agent_input)
         response_data = self._model_data(response)
+        response_data.setdefault("task_id", state["task_id"])
+        response_data.setdefault("agent_name", agent_name)
 
         if response_data.get("status") == "failed":
             error = response_data.get("error") or {}
@@ -164,23 +464,85 @@ class WorkflowNodes:
         if not isinstance(result, dict):
             raise TypeError(f"{agent_name} returned a non-dictionary result.")
 
+        if self.deps.memory_manager:
+            try:
+                self.deps.memory_manager.save_shared_output(
+                    workflow_id=state["workflow_id"],
+                    agent_name=agent_name,
+                    response=response_data,
+                )
+            except Exception as exc:
+                logger.warning("Shared memory write failed for %s: %s", agent_name, exc)
+
+        return result, response_data
+
+    def _run_agent(
+        self,
+        agent,
+        agent_name: str,
+        state: WorkflowState,
+        context_updates=None,
+    ) -> dict[str, Any]:
+        """Backward-compatible helper returning only the agent result dictionary."""
+        result, _ = self._run_agent_with_response(agent, agent_name, state, context_updates)
         return result
+
+    @staticmethod
+    def _record_execution(
+        state: WorkflowState,
+        agent_name: str,
+        response_data: dict[str, Any],
+    ) -> tuple[list[str], dict[str, Any]]:
+        """Append executed agent name and store full response in agent_outputs."""
+        executed = list(state.get("agents_executed") or [])
+        if agent_name not in executed:
+            executed.append(agent_name)
+        outputs = dict(state.get("agent_outputs") or {})
+        outputs[agent_name] = response_data
+        return executed, outputs
+
+    def load_memory(self, state: WorkflowState) -> dict[str, Any]:
+        """Load short-term, shared, and long-term memory from M6 into state.context."""
+        if not self.deps.memory_manager:
+            return {"status": "running"}
+
+        try:
+            memory_ctx = self.deps.memory_manager.load_context(
+                workflow_id=state["workflow_id"],
+                session_id=state.get("session_id"),
+                query=state["user_request"],
+            )
+            if state.get("session_id"):
+                self.deps.memory_manager.save_short_term(
+                    session_id=state["session_id"],
+                    workflow_id=state["workflow_id"],
+                    role="user",
+                    content=state["user_request"],
+                    metadata={"task_id": state["task_id"]},
+                )
+        except Exception as exc:
+            logger.warning("Memory load failed for workflow %s: %s", state["workflow_id"], exc)
+            memory_ctx = {}
+
+        updated_context = dict(state.get("context") or {})
+        updated_context["memory"] = memory_ctx
+        return {"context": updated_context, "status": "running", "error": None}
 
     def planning_agent(self, state: WorkflowState) -> dict[str, Any]:
         """Run the M4 Planning Agent."""
         try:
-            result = self._run_agent(
+            result, response_data = self._run_agent_with_response(
                 self.deps.planning_agent,
                 "planning_agent",
                 state,
             )
+            executed, outputs = self._record_execution(state, "planning_agent", response_data)
             return {
                 "plan": result,
                 "current_agent": "planning_agent",
                 "next_agent": "research_agent",
-                "agents_executed": state.get("agents_executed", []) + [
-                    "planning_agent"
-                ],
+                "agents_executed": executed,
+                "agent_outputs": outputs,
                 "status": "running",
                 "error": None,
             }
@@ -190,19 +552,19 @@ class WorkflowNodes:
     def research_agent(self, state: WorkflowState) -> dict[str, Any]:
         """Run the M4 Research Agent."""
         try:
-            result = self._run_agent(
+            result, response_data = self._run_agent_with_response(
                 self.deps.research_agent,
                 "research_agent",
                 state,
                 {"plan": state.get("plan")},
             )
+            executed, outputs = self._record_execution(state, "research_agent", response_data)
             return {
                 "research_result": result,
                 "current_agent": "research_agent",
                 "next_agent": "analysis_agent",
-                "agents_executed": state.get("agents_executed", []) + [
-                    "research_agent"
-                ],
+                "agents_executed": executed,
+                "agent_outputs": outputs,
                 "status": "running",
                 "error": None,
             }
@@ -212,19 +574,21 @@ class WorkflowNodes:
     def analysis_agent(self, state: WorkflowState) -> dict[str, Any]:
         """Run the existing M5 Analysis Agent."""
         try:
-            result = self._run_agent(
+            ctx = state.get("context") or {}
+            research_data = state.get("research_result") or ctx.get("research_data") or {}
+            result, response_data = self._run_agent_with_response(
                 self.deps.analysis_agent,
                 "analysis_agent",
                 state,
-                {"research_data": state.get("research_result") or {}},
+                {"research_data": research_data},
             )
+            executed, outputs = self._record_execution(state, "analysis_agent", response_data)
             return {
                 "analysis_result": result,
                 "current_agent": "analysis_agent",
                 "next_agent": "decision_agent",
-                "agents_executed": state.get("agents_executed", []) + [
-                    "analysis_agent"
-                ],
+                "agents_executed": executed,
+                "agent_outputs": outputs,
                 "status": "running",
                 "error": None,
             }
@@ -234,31 +598,43 @@ class WorkflowNodes:
     def decision_agent(self, state: WorkflowState) -> dict[str, Any]:
         """Run the existing M5 Decision Agent."""
         try:
-            result = self._run_agent(
+            ctx = state.get("context") or {}
+            research = state.get("research_result") or {}
+            options = ctx.get("available_options")
+            if not options:
+                options = research.get("suggested_options") or [
+                    {"name": "Primary Recommended Action", "cost": 10, "benefit": 25, "risk": 4},
+                    {"name": "Incremental Baseline Action", "cost": 5, "benefit": 15, "risk": 2},
+                ]
+
+            result, response_data = self._run_agent_with_response(
                 self.deps.decision_agent,
                 "decision_agent",
                 state,
                 {
                     "analysis_result": state.get("analysis_result") or {},
-                    "available_options": (
-                        state.get("context", {}).get("available_options", [])
-                    ),
-                    "evaluation_criteria": (
-                        state.get("context", {}).get("evaluation_criteria", {})
-                    ),
+                    "available_options": options,
+                    "evaluation_criteria": ctx.get("evaluation_criteria", {}),
                 },
             )
+            executed, outputs = self._record_execution(state, "decision_agent", response_data)
+
+            requires_approval = bool(
+                ctx.get("requires_approval")
+                or ctx.get("require_approval")
+                or result.get("requires_approval", False)
+            )
+
             return {
                 "decision_result": result,
-                "requires_approval": (
-                    state.get("context", {}).get("requires_approval", False)
-                ),
-                 "approval_status": (
-                    "pending"
-                    if state.get("context", {}).get("requires_approval", False)
-                    else "not_required"
-                ),
+                "requires_approval": requires_approval,
+                "approval_status": "pending" if requires_approval else "not_required",
                 "current_agent": "decision_agent",
+                "next_agent": "approval_gate",
+                "agents_executed": executed,
+                "agent_outputs": outputs,
+                "status": "running",
+                "error": None,
             }
         except Exception as exc:
             return self._failure(state, "decision_agent", exc)
@@ -294,7 +670,9 @@ class WorkflowNodes:
 
     def execution_tool(self, state: WorkflowState) -> dict[str, Any]:
         """Execute an explicitly allowlisted M3 tool."""
-        request = (state.get("context") or {}).get("execution_tool")
+        ctx = state.get("context") or {}
+        decision = state.get("decision_result") or {}
+        request = ctx.get("execution_tool") or decision.get("recommended_action")
 
         if not request:
             return {
@@ -310,8 +688,8 @@ class WorkflowNodes:
             if not isinstance(request, dict):
                 raise TypeError("execution_tool must be a dictionary.")
 
-            tool_name = request.get("tool")
-            parameters = request.get("parameters", {})
+            tool_name = request.get("tool") or request.get("tool_name")
+            parameters = request.get("parameters") if "parameters" in request else request.get("payload", {})
 
             if tool_name not in self.deps.execution_tools:
                 raise ValueError(f"Tool '{tool_name}' is not allowlisted.")
@@ -322,6 +700,10 @@ class WorkflowNodes:
             tool_function = self.deps.execution_tools[tool_name]
             result = tool_function(**parameters)
 
+            executed = list(state.get("agents_executed") or [])
+            if "execution_tool" not in executed:
+                executed.append("execution_tool")
+
             return {
                 "execution_result": {
                     "tool": tool_name,
@@ -331,9 +713,7 @@ class WorkflowNodes:
                 },
                 "current_agent": "execution_tool",
                 "next_agent": "response_agent",
-                "agents_executed": state.get("agents_executed", []) + [
-                    "execution_tool"
-                ],
+                "agents_executed": executed,
                 "status": "running",
                 "error": None,
             }
@@ -347,7 +727,7 @@ class WorkflowNodes:
             )
 
     def response_agent(self, state: WorkflowState) -> dict[str, Any]:
-        """Generate the final user-facing response using the M2 agent."""
+        """Generate the final user-facing response using the M2 agent (or fallback)."""
         try:
             context = {
                 "plan": state.get("plan"),
@@ -356,22 +736,23 @@ class WorkflowNodes:
                 "decision_result": state.get("decision_result"),
                 "execution_result": state.get("execution_result"),
                 "agents_executed": state.get("agents_executed", []),
+                "approval_status": state.get("approval_status"),
             }
 
-            result = self._run_agent(
+            result, response_data = self._run_agent_with_response(
                 self.deps.response_agent,
                 "response_agent",
                 state,
                 context,
             )
+            executed, outputs = self._record_execution(state, "response_agent", response_data)
 
             return {
                 "final_result": result,
                 "current_agent": "response_agent",
                 "next_agent": "save_memory",
-                "agents_executed": state.get("agents_executed", []) + [
-                    "response_agent"
-                ],
+                "agents_executed": executed,
+                "agent_outputs": outputs,
                 "status": "completed",
                 "error": None,
             }
@@ -386,10 +767,7 @@ class WorkflowNodes:
 
     def save_memory(self, state: WorkflowState) -> dict[str, Any]:
         """Save the completed workflow when an M6 memory manager is available."""
-        if (
-            not self.deps.memory_manager
-            or state.get("status") != "completed"
-        ):
+        if not self.deps.memory_manager or state.get("status") != "completed":
             return {}
 
         final_result = state.get("final_result") or {}
