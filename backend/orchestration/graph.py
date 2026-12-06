@@ -1,7 +1,32 @@
 ﻿"""LangGraph workflow construction and compilation."""
 
+import logging
+import os
+
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, START, StateGraph
+
+logger = logging.getLogger(__name__)
+
+
+def get_checkpointer():
+    """Return configured LangGraph checkpointer (MemorySaver by default, optional PostgresSaver)."""
+    mode = os.getenv("LANGGRAPH_CHECKPOINTER", "memory").strip().lower()
+    if mode == "postgres":
+        db_url = os.getenv("DATABASE_URL", "")
+        if db_url.startswith("postgresql"):
+            try:
+                import psycopg
+                from langgraph.checkpoint.postgres import PostgresSaver
+
+                pg_conn_str = db_url.replace("postgresql+psycopg://", "postgresql://", 1)
+                conn = psycopg.connect(pg_conn_str, autocommit=True)
+                saver = PostgresSaver(conn)
+                saver.setup()
+                return saver
+            except Exception as exc:
+                logger.warning("PostgresSaver unavailable (%s); falling back to MemorySaver.", exc)
+    return MemorySaver()
 
 from backend.orchestration.nodes import WorkflowNodes
 from backend.orchestration.routing import (
@@ -157,7 +182,7 @@ def build_workflow(deps=None, checkpointer=None):
     builder.add_edge("save_memory", END)
     builder.add_edge("handle_failure", END)
 
-    workflow_checkpointer = checkpointer if checkpointer is not None else MemorySaver()
+    workflow_checkpointer = checkpointer if checkpointer is not None else get_checkpointer()
 
     return builder.compile(checkpointer=workflow_checkpointer)
 

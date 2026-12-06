@@ -138,3 +138,46 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
     short_term = client.get("/api/v1/memory/short-term/sess-api-1")
     assert short_term.status_code == 200
     assert len(short_term.json()["items"]) == 2
+
+
+def test_save_memory_extracts_m2_final_response_and_cancel_endpoint(tmp_path: Path, monkeypatch) -> None:
+    from langgraph.checkpoint.memory import MemorySaver
+    from backend.orchestration.graph import get_checkpointer
+    from backend.orchestration.nodes import WorkflowNodes
+
+    assert isinstance(get_checkpointer(), MemorySaver)
+
+    memory = _FallbackMemoryManager()
+    nodes = WorkflowNodes(deps=WorkflowNodeDependencies(memory_manager=memory))
+    nodes.save_memory(
+        {
+            "workflow_id": "wf-m2-mem",
+            "task_id": "TASK-M2",
+            "session_id": "sess-m2",
+            "user_request": "Summarize Q4 sales",
+            "status": "completed",
+            "final_result": {"final_response": "Q4 revenue grew by 12%."},
+            "agents_executed": ["response_agent"],
+        }
+    )
+    items = memory.get_short_term("sess-m2")
+    assert items[0]["content"] == "Q4 revenue grew by 12%."
+
+    service = _build_isolated_service(tmp_path)
+    monkeypatch.setattr(api_main, "workflow_service", service)
+    client = TestClient(api_main.app)
+
+    waiting = client.post(
+        "/api/v1/workflows",
+        json={
+            "task_id": "TASK-CANCEL-1",
+            "user_request": "Evaluate deployment action",
+            "context": {"requires_approval": True},
+        },
+    )
+    assert waiting.status_code == 201
+    wf_id = waiting.json()["workflow_id"]
+
+    cancelled = client.post(f"/api/v1/workflows/{wf_id}/cancel")
+    assert cancelled.status_code == 200
+    assert cancelled.json()["status"] == "skipped"

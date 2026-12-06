@@ -778,7 +778,11 @@ class WorkflowNodes:
                     session_id=state["session_id"],
                     workflow_id=state["workflow_id"],
                     role="assistant",
-                    content=str(final_result.get("summary") or final_result),
+                    content=str(
+                        final_result.get("summary")
+                        or final_result.get("final_response")
+                        or final_result
+                    ),
                     metadata={"task_id": state["task_id"]},
                 )
 
