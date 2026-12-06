@@ -24,3 +24,6 @@ htmlcov/
 
 # Database
 *.db
+
+# Runtime memory and vector database
+backend/data/
