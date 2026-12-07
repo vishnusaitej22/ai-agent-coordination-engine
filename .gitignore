@@ -27,3 +27,4 @@ htmlcov/
 
 # Runtime memory and vector database
 backend/data/
+/memory.sqlite3
