@@ -35,9 +35,9 @@ Responsibilities:
 
 **Current implementation:** Ollama integration is implemented and tested using LangChain's `ChatOllama` integration.
 
-The current verified local development model is `llama3.2:3b`.
+The verified local development model is `llama3.2:3b`.
 
-Production/cloud LLM provider selection should be coordinated with M1 before deployment.
+Production or cloud LLM provider selection should be coordinated with M1 before deployment.
 
 ## 3. Environment Variables
 
@@ -96,7 +96,7 @@ $env:LLM_BASE_URL = "http://127.0.0.1:11434"
 
 These values apply to the current PowerShell session.
 
-**Important:** Set the variables before starting the FastAPI application. The workflow service initializes its agents when the application is loaded.
+**Important:** Set these variables before starting the FastAPI application. The workflow service initializes its agents when the application is loaded.
 
 ## 4. Python Dependencies
 
@@ -109,9 +109,12 @@ The core configuration uses:
 
 ### Ollama Integration
 
-The shared project dependency configuration includes:
+The shared backend requirements specify:
 
-- `langchain-ollama>=0.2.0,<1.0.0`
+```text
+langchain-core==1.8.4
+langchain-ollama>=0.2.0,<1.0.0
+```
 
 The M2 implementation was successfully tested with:
 
@@ -121,7 +124,7 @@ The M2 implementation was successfully tested with:
 | `langchain-ollama` | `0.3.10` |
 | `ollama` | `0.6.4` |
 
-Install the project's backend dependencies from the repository root:
+Install backend dependencies from the repository root:
 
 ```powershell
 python -m pip install -r .\backend\requirements.txt
@@ -174,11 +177,14 @@ Location:
 `backend/agents/base_agent.py`
 
 The BaseAgent provides common functionality for specialized agents, including:
+
 - Input validation.
 - Success response creation.
 - Error response creation.
 - Failure logging.
 - LLM invocation through the injected language model.
+
+The BaseAgent provides common functionality and does not own the specialized agent's `execute()` implementation.
 
 ### ResponseAgent
 
@@ -189,16 +195,19 @@ Location:
 The ResponseAgent is responsible for generating the final user-facing response.
 
 It:
+
 - Receives the shared agent input.
 - Uses system and response prompt templates.
 - Processes workflow context.
 - Invokes the configured LLM through BaseAgent.
-- Returns a structured AgentResponse.
+- Returns a structured `AgentResponse`.
 
 Prompt templates:
 
 - `backend/agents/prompts/system_prompt.txt`
 - `backend/agents/prompts/response_prompt.txt`
+
+The generated response is returned through the `final_response` key in the response result.
 
 ### M7 Integration
 
@@ -210,7 +219,9 @@ M7's workflow orchestration initializes the M2 ResponseAgent using the configure
 
 The configured LLM is injected into ResponseAgent, allowing the workflow to generate its final response through the M2 implementation.
 
-When the LLM provider is configured and initialized successfully, M7 can use the real ResponseAgent instead of its fallback implementation.
+When the LLM provider is configured and initialization succeeds, M7 can use the real ResponseAgent instead of its fallback implementation.
+
+A successful workflow using the fallback agent does not demonstrate successful live LLM generation. Live integration should verify that the actual ResponseAgent is loaded and can invoke the configured model.
 
 ## 7. Error Handling
 
@@ -223,9 +234,7 @@ Common errors include:
 - Connection errors: The configured Ollama server is unavailable.
 - Model errors: The configured model is not available in the Ollama installation.
 
-The fallback ResponseAgent in M7 is intended to allow the workflow to operate when the real ResponseAgent cannot be initialized. Successful workflow completion using that fallback does not demonstrate successful LLM generation.
-
-For live LLM testing, verify that the real ResponseAgent is loaded and that the Ollama server is reachable.
+When initialization fails, M7 may use its fallback ResponseAgent. Application logs should be checked to identify the actual initialization problem.
 
 ## 8. Testing
 
@@ -271,6 +280,17 @@ Initialize the configured LLM:
 python -c "from backend.core.llm_config import get_llm; llm = get_llm(); print(type(llm).__name__); print(llm.invoke('Reply exactly: LLM integration successful.').content)"
 ```
 
+### Verified Test Results
+
+During M2 integration verification:
+
+- M2 BaseAgent and ResponseAgent tests: 18 passed.
+- Full project test suite: 99 passed, 0 failed, with one non-blocking deprecation warning.
+- Actual ResponseAgent invocation using Ollama: successful.
+- Live FastAPI workflow integration: completed successfully.
+
+These results record the tests performed during development; rerun the commands above to verify a later version.
+
 ## 9. Current Development Status
 
 | Component | Status |
@@ -291,7 +311,8 @@ python -c "from backend.core.llm_config import get_llm; llm = get_llm(); print(t
 
 **Module Owner:** M2 - LLM Integration and Base Agent Development
 
-**Primary responsibilities:**
+Primary responsibilities:
+
 - BaseAgent implementation.
 - ResponseAgent implementation.
 - LLM configuration and initialization.
