@@ -46,12 +46,12 @@ class ResearchAgent(BaseAgent):
 
         patterns = {
             "previous_sales": (
-                r"previous\s+(?:month(?:'s)?\s+)?sales"
-                r"\s*(?:were|was|of|:|=)?\s*₹?\s*([\d,]+(?:\.\d+)?)"
+                r"previous\s+(?:(?:month(?:'s)?|monthly)\s+)?sales"
+                r"\s*(?:were|was|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
             ),
             "current_sales": (
-                r"current\s+(?:month(?:'s)?\s+)?sales"
-                r"\s*(?:were|was|of|:|=)?\s*₹?\s*([\d,]+(?:\.\d+)?)"
+                r"current\s+(?:(?:month(?:'s)?|monthly)\s+)?sales"
+                r"\s*(?:were|was|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
             ),
             "customer_complaints": (
                 r"customer\s+complaints"

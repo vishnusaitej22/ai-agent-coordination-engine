@@ -860,7 +860,52 @@ class WorkflowNodes:
                     state,
                     context,
                 )
+            if (
+                isinstance(recommendation, str)
+                and recommendation.strip()
+                and recommendation.strip().casefold() != "no decision available"
+            ):
+                analysis = state.get("analysis_result") or {}
+                key_findings = analysis.get("key_findings") or []
+                identified_problems = (
+                    analysis.get("identified_problems") or []
+                )
+                trends = analysis.get("trends_and_patterns") or []
+                reasoning = decision.get("reasoning") or (
+                    "The recommendation was selected by the Decision Agent."
+                )
 
+                final_response = (
+                    f"**Analysis Summary**\n"
+                    f"{analysis.get('analysis_summary') or 'The supplied data was analyzed.'}\n\n"
+                    f"**Key Findings**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in key_findings)
+                        if key_findings else "- No key findings available."
+                    )
+                    + "\n\n**Identified Problems**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in identified_problems)
+                        if identified_problems else "- No problems identified."
+                    )
+                    + "\n\n**Trends and Patterns**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in trends)
+                        if trends else "- No trends identified."
+                    )
+                    + f"\n\n**Recommendation**\n{recommendation.strip()}"
+                    + f"\n\n**Reason**\n{reasoning}"
+                )
+
+                result = {
+                    "final_response": final_response,
+                    "recommendation": recommendation.strip(),
+                    "key_findings": key_findings,
+                    "identified_problems": identified_problems,
+                    "trends_and_patterns": trends,
+                    "supporting_reasons": reasoning,
+                }
+            response_data["result"] = result
             executed, outputs = self._record_execution(
                 state, "response_agent", response_data
             )

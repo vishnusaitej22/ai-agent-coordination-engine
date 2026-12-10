@@ -30,6 +30,7 @@ function App() {
 
   const [task, setTask] = useState("");
   const [maxRetries, setMaxRetries] = useState(2);
+  const [decisionOptions, setDecisionOptions] = useState("");
 
   async function loadDashboard() {
     try {
@@ -58,6 +59,21 @@ function App() {
 
     if (!task.trim()) return;
 
+    let availableOptions = [];
+
+    if (decisionOptions.trim()) {
+      try {
+        availableOptions = JSON.parse(decisionOptions);
+
+        if (!Array.isArray(availableOptions)) {
+          throw new Error("Options must be a JSON array.");
+        }
+      } catch (err) {
+        setError(`Invalid decision options JSON: ${err.message}`);
+        return;
+      }
+    }
+
     setLoading(true);
     setError("");
     setNotice("");
@@ -68,7 +84,9 @@ function App() {
         body: JSON.stringify({
           task_id: `TASK-${Date.now()}`,
           user_request: task.trim(),
-          context: {},
+          context: availableOptions.length > 0
+            ? { available_options: availableOptions }
+            : {},
           session_id: `SESSION-${Date.now()}`,
           workflow_type: "business_analysis",
           max_retries: Number(maxRetries),
@@ -304,6 +322,20 @@ function App() {
                   onChange={(event) => setTask(event.target.value)}
                   required
                 />
+
+                <label htmlFor="decisionOptions">
+                  Decision Options (optional JSON)
+                </label>
+                <textarea
+                  id="decisionOptions"
+                  rows="7"
+                  placeholder={'[\n  {"name": "Option A", "cost": 5000, "benefit": 8, "risk": 4},\n  {"name": "Option B", "cost": 3000, "benefit": 7, "risk": 3}\n]'}
+                  value={decisionOptions}
+                  onChange={(event) => setDecisionOptions(event.target.value)}
+                />
+                <p className="muted-label">
+                  Enter options as JSON. Cost, benefit, and risk must be justified numerical values.
+                </p>
 
                 <label htmlFor="retries">Maximum retries</label>
                 <select
