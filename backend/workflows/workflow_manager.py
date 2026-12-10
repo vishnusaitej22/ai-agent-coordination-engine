@@ -76,6 +76,7 @@ class WorkflowManager:
             record.analysis_result = state.get("analysis_result")
             record.decision_result = state.get("decision_result")
             record.agent_outputs = dict(state.get("agent_outputs") or {})
+            record.execution_result = state.get("execution_result")
             record.final_result = state.get("final_result")
             record.error = state.get("error")
             record.retry_count = int(state.get("retry_count") or 0)
@@ -295,6 +296,7 @@ class WorkflowManager:
             research_result=record.research_result,
             analysis_result=record.analysis_result,
             decision_result=record.decision_result,
+            execution_result=record.execution_result,
             agent_outputs=dict(record.agent_outputs or {}),
             final_result=record.final_result,
             error=record.error,

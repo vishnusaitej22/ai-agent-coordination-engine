@@ -1,4 +1,4 @@
-﻿"""LangGraph workflow node implementations."""
+"""LangGraph workflow node implementations."""
 
 from __future__ import annotations
 
@@ -187,15 +187,13 @@ class _FallbackResearchAgent:
             research_payload = dict(supplied_data)
         else:
             research_payload = {
-                "previous_sales": 50000,
-                "current_sales": 42000,
-                "customer_complaints": 18,
-                "customer_satisfaction": 76,
                 "query": input_data.user_request,
-                "is_sample_data": True,
-                "suggested_options": [
-                    {"name": "Optimize Marketing & Retention", "cost": 10, "benefit": 28, "risk": 4},
-                    {"name": "Targeted Pricing Adjustment", "cost": 14, "benefit": 22, "risk": 6},
+                "findings": [],
+                "evidence_summary": [],
+                "evidence_count": 0,
+                "limitations": [
+                    "No research data or supporting evidence was supplied.",
+                    "No business metrics or decision options were assumed.",
                 ],
             }
 
@@ -595,17 +593,64 @@ class WorkflowNodes:
         except Exception as exc:
             return self._failure(state, "analysis_agent", exc)
 
+
     def decision_agent(self, state: WorkflowState) -> dict[str, Any]:
         """Run the existing M5 Decision Agent."""
         try:
             ctx = state.get("context") or {}
             research = state.get("research_result") or {}
+
             options = ctx.get("available_options")
+
             if not options:
-                options = research.get("suggested_options") or [
-                    {"name": "Primary Recommended Action", "cost": 10, "benefit": 25, "risk": 4},
-                    {"name": "Incremental Baseline Action", "cost": 5, "benefit": 15, "risk": 2},
-                ]
+                options = research.get("suggested_options") or []
+
+            # Do not invent decision options or scoring values.
+            if not options:
+                result = {
+                    "evaluated_options": [],
+                    "risks_and_benefits": {
+                        "options": [],
+                        "comparison_note": "No valid decision options were supplied.",
+                    },
+                    "recommended_decision": "No decision available",
+                    "reasoning": (
+                        "A recommendation cannot be made because no valid decision "
+                        "options with supporting cost, benefit, and risk data were provided."
+                    ),
+                }
+
+                response_data = {
+                    "task_id": state["task_id"],
+                    "agent_name": "decision_agent",
+                    "status": "completed",
+                    "result": result,
+                    "error": None,
+                }
+
+                executed, outputs = self._record_execution(
+                    state, "decision_agent", response_data
+                )
+
+                # Preserve approval requirements even when no options exist.
+                requires_approval = bool(
+                    ctx.get("requires_approval")
+                    or ctx.get("require_approval")
+                )
+
+                return {
+                    "decision_result": result,
+                    "requires_approval": requires_approval,
+                    "approval_status": (
+                        "pending" if requires_approval else "not_required"
+                    ),
+                    "current_agent": "decision_agent",
+                    "next_agent": "approval_gate",
+                    "agents_executed": executed,
+                    "agent_outputs": outputs,
+                    "status": "running",
+                    "error": None,
+                }
 
             result, response_data = self._run_agent_with_response(
                 self.deps.decision_agent,
@@ -617,18 +662,22 @@ class WorkflowNodes:
                     "evaluation_criteria": ctx.get("evaluation_criteria", {}),
                 },
             )
-            executed, outputs = self._record_execution(state, "decision_agent", response_data)
+
+            executed, outputs = self._record_execution(
+                state, "decision_agent", response_data
+            )
 
             requires_approval = bool(
                 ctx.get("requires_approval")
                 or ctx.get("require_approval")
-                or result.get("requires_approval", False)
             )
 
             return {
                 "decision_result": result,
                 "requires_approval": requires_approval,
-                "approval_status": "pending" if requires_approval else "not_required",
+                "approval_status": (
+                    "pending" if requires_approval else "not_required"
+                ),
                 "current_agent": "decision_agent",
                 "next_agent": "approval_gate",
                 "agents_executed": executed,
@@ -636,8 +685,10 @@ class WorkflowNodes:
                 "status": "running",
                 "error": None,
             }
+
         except Exception as exc:
             return self._failure(state, "decision_agent", exc)
+
 
     def approval_gate(self, state: WorkflowState) -> dict[str, Any]:
         """Check whether human approval is required."""
@@ -726,26 +777,93 @@ class WorkflowNodes:
                 "EXECUTION_TOOL_FAILED",
             )
 
-    def response_agent(self, state: WorkflowState) -> dict[str, Any]:
-        """Generate the final user-facing response using the M2 agent (or fallback)."""
-        try:
-            context = {
-                "plan": state.get("plan"),
-                "research_result": state.get("research_result"),
-                "analysis_result": state.get("analysis_result"),
-                "decision_result": state.get("decision_result"),
-                "execution_result": state.get("execution_result"),
-                "agents_executed": state.get("agents_executed", []),
-                "approval_status": state.get("approval_status"),
-            }
 
-            result, response_data = self._run_agent_with_response(
-                self.deps.response_agent,
-                "response_agent",
-                state,
-                context,
+    def response_agent(self, state: WorkflowState) -> dict[str, Any]:
+        """Generate a final response without inventing unavailable decisions."""
+        try:
+            decision = state.get("decision_result") or {}
+            recommendation = (
+                decision.get("recommended_decision")
+                or decision.get("recommended_option")
             )
-            executed, outputs = self._record_execution(state, "response_agent", response_data)
+
+            if (
+                isinstance(recommendation, str)
+                and recommendation.strip().casefold() == "no decision available"
+            ):
+                reasoning = decision.get("reasoning") or (
+                    "No valid decision options with supporting cost, "
+                    "benefit, and risk data were provided."
+                )
+
+                analysis = state.get("analysis_result") or {}
+                key_findings = analysis.get("key_findings") or []
+                identified_problems = analysis.get("identified_problems") or []
+                trends = analysis.get("trends_and_patterns") or []
+                summary = analysis.get("analysis_summary") or (
+                    "The supplied business data was analyzed."
+                )
+
+                final_response = (
+                    f"**Analysis Summary**\n{summary}\n\n"
+                    "**Key Findings**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in key_findings)
+                        if key_findings else "- No key findings available."
+                    )
+                    + "\n\n**Identified Problems**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in identified_problems)
+                        if identified_problems else "- No problems identified."
+                    )
+                    + "\n\n**Trends and Patterns**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in trends)
+                        if trends else "- No trends identified."
+                    )
+                    + "\n\n**Recommendation**\nNo recommendation is available."
+                    + f"\n\n**Reason**\n{reasoning}"
+                )
+
+                result = {
+                    "final_response": final_response,
+                    "recommendation": None,
+                    "key_findings": key_findings,
+                    "identified_problems": identified_problems,
+                    "trends_and_patterns": trends,
+                    "supporting_reasons": reasoning,
+                }
+
+                response_data = {
+                    "task_id": state["task_id"],
+                    "agent_name": "response_agent",
+                    "status": "completed",
+                    "result": result,
+                    "error": None,
+                }
+
+            else:
+                context = {
+                    "plan": state.get("plan"),
+                    "research_result": state.get("research_result"),
+                    "analysis_result": state.get("analysis_result"),
+                    "decision_result": decision,
+                    "execution_result": state.get("execution_result"),
+                    "agents_executed": state.get("agents_executed", []),
+                    "approval_status": state.get("approval_status"),
+                    "memory": (state.get("context") or {}).get("memory", {}),
+                }
+
+                result, response_data = self._run_agent_with_response(
+                    self.deps.response_agent,
+                    "response_agent",
+                    state,
+                    context,
+                )
+
+            executed, outputs = self._record_execution(
+                state, "response_agent", response_data
+            )
 
             return {
                 "final_result": result,

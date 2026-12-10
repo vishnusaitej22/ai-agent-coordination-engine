@@ -1,4 +1,4 @@
-from schemas import (
+from M5.schemas import (
     AgentInput,
     AnalysisInput,
     AnalysisResult,
