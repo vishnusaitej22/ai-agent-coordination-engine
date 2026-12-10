@@ -231,3 +231,56 @@ def test_response_agent_receives_loaded_memory():
     assert result["final_result"]["summary"] == (
         "Response generated using memory."
     )
+
+def test_response_agent_does_not_invent_recommendation_when_no_decision():
+    nodes = WorkflowNodes()
+
+    fake_agent = FakeResponseAgent()
+    nodes.deps.response_agent = fake_agent
+
+    state = create_initial_state(
+        workflow_id="no-decision-test",
+        task_id="no-decision-task",
+        user_request="Analyze business performance and recommend actions.",
+        context={},
+    )
+
+    state["analysis_result"] = {
+        "key_findings": [
+            "Sales changed by -16.00%",
+            "Customer complaints: 18",
+            "Customer satisfaction is 76%",
+        ],
+        "identified_problems": ["Sales have decreased"],
+        "trends_and_patterns": ["Negative sales trend detected"],
+        "analysis_summary": "Sales have decreased.",
+    }
+
+    state["decision_result"] = {
+        "recommended_decision": "No decision available",
+        "reasoning": (
+            "No valid decision options with supporting cost, "
+            "benefit, and risk data were provided."
+        ),
+    }
+
+    result = nodes.response_agent(state)
+
+    assert fake_agent.received_context is None
+    assert result["final_result"]["recommendation"] is None
+    assert "No recommendation is available." in (
+        result["final_result"]["final_response"]
+    )
+    assert "Optimize Marketing & Retention" not in str(
+        result["agent_outputs"]["response_agent"]
+    )
+
+    final_response = result["final_result"]["final_response"]
+
+    assert "Sales changed by -16.00%" in final_response
+    assert "Customer complaints: 18" in final_response
+    assert "Sales have decreased" in final_response
+    assert result["final_result"]["key_findings"] == (
+        state["analysis_result"]["key_findings"]
+    )
+    assert result["final_result"]["recommendation"] is None

@@ -777,27 +777,93 @@ class WorkflowNodes:
                 "EXECUTION_TOOL_FAILED",
             )
 
-    def response_agent(self, state: WorkflowState) -> dict[str, Any]:
-        """Generate the final user-facing response using the M2 agent (or fallback)."""
-        try:
-            context = {
-                "plan": state.get("plan"),
-                "research_result": state.get("research_result"),
-                "analysis_result": state.get("analysis_result"),
-                "decision_result": state.get("decision_result"),
-                "execution_result": state.get("execution_result"),
-                "agents_executed": state.get("agents_executed", []),
-                "approval_status": state.get("approval_status"),
-                "memory": (state.get("context") or {}).get("memory", {}),
-            }
 
-            result, response_data = self._run_agent_with_response(
-                self.deps.response_agent,
-                "response_agent",
-                state,
-                context,
+    def response_agent(self, state: WorkflowState) -> dict[str, Any]:
+        """Generate a final response without inventing unavailable decisions."""
+        try:
+            decision = state.get("decision_result") or {}
+            recommendation = (
+                decision.get("recommended_decision")
+                or decision.get("recommended_option")
             )
-            executed, outputs = self._record_execution(state, "response_agent", response_data)
+
+            if (
+                isinstance(recommendation, str)
+                and recommendation.strip().casefold() == "no decision available"
+            ):
+                reasoning = decision.get("reasoning") or (
+                    "No valid decision options with supporting cost, "
+                    "benefit, and risk data were provided."
+                )
+
+                analysis = state.get("analysis_result") or {}
+                key_findings = analysis.get("key_findings") or []
+                identified_problems = analysis.get("identified_problems") or []
+                trends = analysis.get("trends_and_patterns") or []
+                summary = analysis.get("analysis_summary") or (
+                    "The supplied business data was analyzed."
+                )
+
+                final_response = (
+                    f"**Analysis Summary**\n{summary}\n\n"
+                    "**Key Findings**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in key_findings)
+                        if key_findings else "- No key findings available."
+                    )
+                    + "\n\n**Identified Problems**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in identified_problems)
+                        if identified_problems else "- No problems identified."
+                    )
+                    + "\n\n**Trends and Patterns**\n"
+                    + (
+                        "\n".join(f"- {item}" for item in trends)
+                        if trends else "- No trends identified."
+                    )
+                    + "\n\n**Recommendation**\nNo recommendation is available."
+                    + f"\n\n**Reason**\n{reasoning}"
+                )
+
+                result = {
+                    "final_response": final_response,
+                    "recommendation": None,
+                    "key_findings": key_findings,
+                    "identified_problems": identified_problems,
+                    "trends_and_patterns": trends,
+                    "supporting_reasons": reasoning,
+                }
+
+                response_data = {
+                    "task_id": state["task_id"],
+                    "agent_name": "response_agent",
+                    "status": "completed",
+                    "result": result,
+                    "error": None,
+                }
+
+            else:
+                context = {
+                    "plan": state.get("plan"),
+                    "research_result": state.get("research_result"),
+                    "analysis_result": state.get("analysis_result"),
+                    "decision_result": decision,
+                    "execution_result": state.get("execution_result"),
+                    "agents_executed": state.get("agents_executed", []),
+                    "approval_status": state.get("approval_status"),
+                    "memory": (state.get("context") or {}).get("memory", {}),
+                }
+
+                result, response_data = self._run_agent_with_response(
+                    self.deps.response_agent,
+                    "response_agent",
+                    state,
+                    context,
+                )
+
+            executed, outputs = self._record_execution(
+                state, "response_agent", response_data
+            )
 
             return {
                 "final_result": result,

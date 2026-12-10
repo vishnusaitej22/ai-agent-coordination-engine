@@ -282,7 +282,9 @@ Return ONLY valid JSON with exactly these fields:
             if not isinstance(supplied_data, dict):
                 supplied_data = {}
 
-            research_data = self._extract_metrics(evidence)
+            research_data = self._extract_metrics(
+                evidence + [{"content": validated_input.user_request}]
+            )
 
             # Explicitly supplied metrics take priority over extracted values.
             research_data.update({
@@ -298,6 +300,17 @@ Return ONLY valid JSON with exactly these fields:
             ]
 
             limitations = list(research["limitations"])
+
+            if not evidence and research_data:
+                limitations = [
+                    "No external research documents were supplied; business metrics were extracted directly from the user request."
+                ]
+
+            if missing_metrics:
+                limitations.append(
+                    "Business metrics not supplied: "
+                    + ", ".join(missing_metrics)
+                )
 
             if missing_metrics:
                 limitations.append(
