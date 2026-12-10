@@ -202,3 +202,26 @@ def test_prompt_contains_evidence_grounding_rules():
         "No supporting reasons were provided by the Decision Agent."
         in normalized_prompt
     )
+
+def test_prompt_requires_addressing_all_user_requested_tasks():
+    """Ensure the final response addresses every requested task."""
+
+    mock_llm = Mock()
+    mock_llm.invoke.return_value = "Test response."
+
+    agent = create_response_agent(mock_llm)
+
+    test_data = sample_input()
+    test_data["user_request"] = (
+        "Calculate the sales decrease, compare improvement strategies, "
+        "recommend the best strategy, and provide an action plan."
+    )
+
+    agent.execute(test_data)
+
+    prompt = mock_llm.invoke.call_args.args[0]
+    normalized_prompt = " ".join(prompt.split()).lower()
+
+    assert "address every part of the original user request" in normalized_prompt
+    assert "action plan" in normalized_prompt
+    assert "identify missing information" in normalized_prompt

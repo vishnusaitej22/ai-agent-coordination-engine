@@ -37,6 +37,19 @@ class AnalysisAgent:
                 (current_sales - previous_sales) / previous_sales
             ) * 100
 
+            sales_difference = previous_sales - current_sales
+
+            if sales_difference > 0:
+                findings.append(
+                    f"Sales decreased by {sales_difference:.2f}"
+                )
+            elif sales_difference < 0:
+                findings.append(
+                    f"Sales increased by {abs(sales_difference):.2f}"
+                )
+            else:
+                findings.append("Sales remained unchanged")
+
             findings.append(f"Sales changed by {change:.2f}%")
 
             if change < 0:
@@ -48,6 +61,11 @@ class AnalysisAgent:
 
             else:
                 trends.append("Sales remained unchanged")
+
+        else:
+            findings.append(
+                "Sales analysis unavailable: previous or current sales data is missing"
+            )
 
         # Analyze complaints
         complaints = data.get("customer_complaints")
@@ -84,16 +102,36 @@ class AnalysisAgent:
         # Generate summary
         if problems:
             summary = (
-                "The business has identified issues that require attention. "
-                + "; ".join(problems)
-            )
+                "Business issues identified: "
+                    + "; ".join(problems)
+                    + ". "
+                )
         else:
-            summary = (
-                "No major problems were identified in the available data."
+            summary = "No confirmed business problems based on available thresholds. "
+
+        if findings:
+            summary += (
+                "Available performance metrics: "
+                + "; ".join(findings)
+                + ". "
             )
 
         if not findings:
-            summary += " More research data is required."
+            summary += "More research data is required."
+
+        if complaints is not None and complaints > 0:
+            summary += (
+                "Customer complaints were reported, "
+                "but no historical comparison or business target "
+                "was supplied to determine whether this level is high."
+            )
+
+        if satisfaction is not None:
+            summary += (
+                " Customer satisfaction was recorded, "
+                "but no target or previous-period score was supplied "
+                "to assess improvement or decline."
+            )
 
         return AnalysisResult(
             key_findings=findings,

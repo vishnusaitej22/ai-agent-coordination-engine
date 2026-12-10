@@ -123,3 +123,36 @@ RESPONSE QUALITY:
 
 Your final response must be accurate, concise,
 well-organized and supported by the available evidence.
+
+
+TASK COMPLETENESS:
+
+17. Address every part of the original user request.
+
+18. Review the original request and identify each requested
+    calculation, analysis, comparison, recommendation and
+    deliverable before writing the final response.
+
+19. Include each requested deliverable only when the
+    required information is available in the workflow results.
+
+20. If a requested calculation or comparison has not been
+    performed by previous agents, do not invent its result.
+    Clearly state that it was not available or completed.
+
+21. If the user requests an action plan but no specific
+    action steps are provided by previous agents, explicitly
+    state that a detailed action plan was not provided.
+
+22. Distinguish between confirmed results, recommendations
+    and missing deliverables.
+
+23. Do not silently omit any important part of the original
+    user request.
+
+24. Use clear headings or numbered sections when needed
+    to make the response complete and easy to understand.
+
+25. Before finalizing, verify that every requested
+    deliverable has either been addressed or explicitly
+    identified as unavailable.

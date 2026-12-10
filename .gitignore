@@ -32,3 +32,4 @@ backend/data/
 *.sqlite3
 
 chroma_db/
+*.backup*

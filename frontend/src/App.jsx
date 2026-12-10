@@ -95,7 +95,10 @@ function App() {
 
       setNotice(`Workflow submitted. ID: ${result.workflow_id}`);
       setTask("");
-      setSelectedWorkflow(result);
+      const detail = await apiRequest(
+        `/api/v1/workflows/${result.workflow_id}/detail`
+      );
+      setSelectedWorkflow(detail);
       setPage("monitor");
       await loadDashboard();
     } catch (err) {
@@ -258,15 +261,44 @@ function App() {
 
           {page === "dashboard" && (
             <>
-              <div className="page-heading">
-                <div>
-                  <h1>Dashboard</h1>
-                  <p>Monitor your AI agent workflows and system activity.</p>
+
+              <section className="command-hero">
+                <div className="hero-content">
+                  <span className="hero-eyebrow">
+                    ✦ AGENTFLOW INTELLIGENCE PLATFORM
+                  </span>
+                  <h1>
+                    Your AI workforce.
+                    <br />
+                    <span>One command center.</span>
+                  </h1>
+                  <p>
+                    Coordinate intelligent agents, execute complex workflows,
+                    and turn business tasks into actionable decisions.
+                  </p>
+                  <div className="hero-actions">
+                    <button
+                      className="primary-button"
+                      onClick={() => setPage("new-task")}
+                    >
+                      + Launch a Workflow
+                    </button>
+                    <span className="hero-status">
+                      <span className={`status-dot ${health === "healthy" ? "online" : ""}`} />
+                      System {health === "healthy" ? "Operational" : health}
+                    </span>
+                  </div>
                 </div>
-                <button className="primary-button" onClick={() => setPage("new-task")}>
-                  + Create Workflow
-                </button>
-              </div>
+                <div className="hero-visual">
+                  <div className="hero-orbit orbit-one" />
+                  <div className="hero-orbit orbit-two" />
+                  <div className="hero-core">A</div>
+                  <span className="orbit-node node-one">M1</span>
+                  <span className="orbit-node node-two">M4</span>
+                  <span className="orbit-node node-three">M5</span>
+                  <span className="orbit-node node-four">M7</span>
+                </div>
+              </section>
 
               <div className="stats-grid">
                 <StatCard title="Total Workflows" value={workflows.length} icon="▤" />
@@ -305,7 +337,7 @@ function App() {
 
           {page === "new-task" && (
             <section className="form-panel">
-              <div className="page-heading">
+              <div className="page-heading workflow-page-heading">
                 <div>
                   <h1>Create New Workflow</h1>
                   <p>Submit a task for coordinated AI agent execution.</p>
@@ -366,7 +398,7 @@ function App() {
 
           {page === "workflows" && (
             <>
-              <div className="page-heading">
+              <div className="page-heading workflow-page-heading">
                 <div>
                   <h1>Workflow History</h1>
                   <p>Review previous tasks and their execution status.</p>
@@ -375,7 +407,7 @@ function App() {
                   + New Workflow
                 </button>
               </div>
-              <section className="panel">
+              <section className="panel workflow-history-panel">
                 <WorkflowTable workflows={workflows} onOpen={openWorkflow} />
               </section>
             </>
@@ -383,13 +415,13 @@ function App() {
 
           {page === "agents" && (
             <>
-              <div className="page-heading">
+              <div className="page-heading agents-page-heading">
                 <div>
                   <h1>AI Agents</h1>
                   <p>Explore the specialized agents registered in your system.</p>
                 </div>
               </div>
-              <section className="panel">
+              <section className="panel agents-grid-panel">
                 <AgentGrid agents={agents} />
               </section>
             </>
@@ -446,7 +478,11 @@ function WorkflowTable({ workflows, onOpen }) {
           {workflows.map((workflow) => (
             <tr key={workflow.workflow_id}>
               <td className="id-cell">{workflow.workflow_id}</td>
-              <td>{workflow.user_request || workflow.task_id || "Workflow"}</td>
+              <td className="task-cell">
+                <span title={workflow.user_request || workflow.task_id || "Workflow"}>
+                  {workflow.user_request || workflow.task_id || "Workflow"}
+                </span>
+              </td>
               <td><StatusBadge status={workflow.status} /></td>
               <td>{workflow.agents_executed?.length || 0}</td>
               <td>
@@ -524,7 +560,7 @@ function WorkflowMonitor({ workflow, loading, onApprove, onReject, onCancel, onR
         </button>
       </div>
 
-      <section className="panel monitor-summary">
+      <section className="panel monitor-summary monitor-summary-panel">
         <div>
           <p className="muted-label">CURRENT STATUS</p>
           <StatusBadge status={workflow.status} />

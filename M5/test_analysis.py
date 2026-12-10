@@ -85,3 +85,25 @@ def test_analysis_agent_execute_common_input():
     assert response.agent_name == "analysis_agent"
     assert response.status == "completed"
     assert response.error is None
+
+def test_analysis_agent_reports_customer_metrics_without_assuming_thresholds():
+
+    agent = AnalysisAgent()
+
+    data = AnalysisInput(
+        task_id="TEST005",
+        user_request="Analyze business performance",
+        research_data={
+            "previous_sales": 50000,
+            "current_sales": 42000,
+            "customer_complaints": 18,
+            "customer_satisfaction": 76
+        },
+        context={}
+    )
+
+    result = agent.analyze(data)
+
+    assert "Sales decreased by 8000.00" in result.key_findings
+    assert "Customer complaints: 18" in result.key_findings
+    assert "Customer satisfaction is 76%" in result.key_findings
