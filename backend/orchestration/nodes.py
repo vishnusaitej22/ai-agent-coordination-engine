@@ -573,7 +573,12 @@ class WorkflowNodes:
         """Run the existing M5 Analysis Agent."""
         try:
             ctx = state.get("context") or {}
-            research_data = state.get("research_result") or ctx.get("research_data") or {}
+            research_result = state.get("research_result") or {}
+            research_data = (
+                research_result.get("research_data")
+                or ctx.get("research_data")
+                or {}
+            )
             result, response_data = self._run_agent_with_response(
                 self.deps.analysis_agent,
                 "analysis_agent",
