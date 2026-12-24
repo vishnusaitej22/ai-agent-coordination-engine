@@ -107,7 +107,13 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
             "task_id": "TASK-DB-001",
             "user_request": "Evaluate cloud hosting options",
             "session_id": "sess-api-1",
-            "context": {"requires_approval": True},
+            "context": {
+                "requires_approval": True,
+                "execution_tool": {
+                    "tool": "calculate_total",
+                    "parameters": {"values": [50000, 15000, 8000]},
+                },
+            },
         },
     )
     assert created.status_code == 201
@@ -126,6 +132,8 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
     assert detail.status_code == 200
     assert detail.json()["task_id"] == "TASK-DB-001"
     assert detail.json()["analysis_result"] is not None
+    assert detail.json()["execution_result"] is not None
+    assert detail.json()["execution_result"]["result"] == 73000.0
 
     listed = client.get("/api/v1/workflows?status=completed")
     assert listed.status_code == 200

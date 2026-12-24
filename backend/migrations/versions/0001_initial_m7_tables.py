@@ -32,6 +32,7 @@ def upgrade() -> None:
         sa.Column("research_result", sa.JSON(), nullable=True),
         sa.Column("analysis_result", sa.JSON(), nullable=True),
         sa.Column("decision_result", sa.JSON(), nullable=True),
+        sa.Column("execution_result", sa.JSON(), nullable=True),
         sa.Column("agent_outputs", sa.JSON(), nullable=False),
         sa.Column("final_result", sa.JSON(), nullable=True),
         sa.Column("error", sa.JSON(), nullable=True),
