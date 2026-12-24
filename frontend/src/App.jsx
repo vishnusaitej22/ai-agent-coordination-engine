@@ -4,9 +4,15 @@ import { useEffect, useState } from "react";
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
 
 async function apiRequest(path, options = {}) {
+  const token = sessionStorage.getItem("access_token");
+
   const response = await fetch(`${API_BASE}${path}`, {
-    headers: { "Content-Type": "application/json", ...options.headers },
     ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
   });
 
   const data = await response.json().catch(() => ({}));
@@ -19,6 +25,15 @@ async function apiRequest(path, options = {}) {
 }
 
 function App() {
+  const [authMode, setAuthMode] = useState("login");
+  const [authUser, setAuthUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+
   const [page, setPage] = useState("dashboard");
   const [health, setHealth] = useState("checking");
   const [workflows, setWorkflows] = useState([]);
@@ -51,8 +66,98 @@ function App() {
   }
 
   useEffect(() => {
-    loadDashboard();
+    let cancelled = false;
+
+    async function restoreSession() {
+      const token = sessionStorage.getItem("access_token");
+
+      if (!token) {
+        setAuthChecking(false);
+        return;
+      }
+
+      try {
+        const profile = await apiRequest("/api/v1/auth/me");
+
+        if (cancelled) return;
+
+        setAuthUser(profile);
+        await loadDashboard();
+      } catch (err) {
+        sessionStorage.removeItem("access_token");
+        setAuthUser(null);
+      } finally {
+        if (!cancelled) {
+          setAuthChecking(false);
+        }
+      }
+    }
+
+    restoreSession();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  async function handleAuthSubmit(event) {
+    event.preventDefault();
+    setAuthLoading(true);
+    setAuthError("");
+
+    try {
+      if (authMode === "register") {
+        await apiRequest("/api/v1/auth/register", {
+          method: "POST",
+          body: JSON.stringify({
+            full_name: fullName.trim(),
+            email: email.trim(),
+            password,
+          }),
+        });
+      }
+
+      const result = await apiRequest("/api/v1/auth/login", {
+        method: "POST",
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
+      });
+
+      sessionStorage.setItem("access_token", result.access_token);
+      setAuthUser(result.user);
+      setPassword("");
+      setFullName("");
+      setPage("dashboard");
+      await loadDashboard();
+    } catch (err) {
+      setAuthError(err.message);
+    } finally {
+      setAuthLoading(false);
+    }
+  }
+
+  async function handleLogout() {
+    setAuthLoading(true);
+
+    try {
+      await apiRequest("/api/v1/auth/logout", { method: "POST" });
+    } catch (err) {
+      console.error("Logout request failed:", err.message);
+    } finally {
+      sessionStorage.removeItem("access_token");
+      setAuthUser(null);
+      setWorkflows([]);
+      setAgents([]);
+      setSelectedWorkflow(null);
+      setPage("dashboard");
+      setError("");
+      setNotice("");
+      setAuthError("");
+      setAuthLoading(false);
+    }
+  }
 
   async function submitTask(event) {
     event.preventDefault();
@@ -197,6 +302,108 @@ function App() {
     { id: "monitor", label: "Workflow Monitor", icon: "◎" },
   ];
 
+  if (authChecking) {
+    return (
+      <div className="auth-screen">
+        <div className="auth-card">
+          <div className="brand-icon">A</div>
+          <h1>AgentFlow</h1>
+          <p>Checking your login session...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (!authUser) {
+    return (
+      <div className="auth-screen">
+        <section className="auth-card">
+          <div className="brand-icon">A</div>
+          <h1>AgentFlow</h1>
+          <p className="auth-subtitle">AI Agent Coordination Engine</p>
+
+          <h2>{authMode === "login" ? "Welcome Back" : "Create Your Account"}</h2>
+          <p>
+            {authMode === "login"
+              ? "Sign in to access your AI workspace."
+              : "Register to start coordinating your AI agents."}
+          </p>
+
+          {authError && <div className="alert error-alert">{authError}</div>}
+
+          <form onSubmit={handleAuthSubmit}>
+            {authMode === "register" && (
+              <>
+                <label htmlFor="auth-full-name">Full Name</label>
+                <input
+                  id="auth-full-name"
+                  type="text"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Enter your full name"
+                  minLength={2}
+                  maxLength={120}
+                  required
+                />
+              </>
+            )}
+
+            <label htmlFor="auth-email">Email Address</label>
+            <input
+              id="auth-email"
+              type="email"
+              value={email}
+              onChange={(event) => setEmail(event.target.value)}
+              placeholder="Enter your email"
+              autoComplete="email"
+              required
+            />
+
+            <label htmlFor="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder="Enter your password"
+              minLength={authMode === "register" ? 8 : 1}
+              maxLength={128}
+              autoComplete={authMode === "login" ? "current-password" : "new-password"}
+              required
+            />
+
+            <button
+              className="primary-button auth-submit"
+              type="submit"
+              disabled={authLoading}
+            >
+              {authLoading
+                ? "Please wait..."
+                : authMode === "login" ? "Sign In" : "Create Account"}
+            </button>
+          </form>
+
+          <p className="auth-switch">
+            {authMode === "login"
+              ? "Don't have an account?"
+              : "Already have an account?"}
+            {" "}
+            <button
+              type="button"
+              className="auth-link"
+              onClick={() => {
+                setAuthMode(authMode === "login" ? "register" : "login");
+                setAuthError("");
+              }}
+            >
+              {authMode === "login" ? "Register" : "Sign In"}
+            </button>
+          </p>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -250,9 +457,25 @@ function App() {
               {menuItems.find((item) => item.id === page)?.label || "Workflow Monitor"}
             </strong>
           </div>
-          <button className="refresh-button" onClick={loadDashboard}>
-            ↻ Refresh
-          </button>
+
+          <div className="topbar-actions">
+            <div className="user-info">
+              <strong>{authUser.full_name}</strong>
+              <small>{authUser.email}</small>
+            </div>
+
+            <button className="refresh-button" onClick={loadDashboard}>
+              Refresh
+            </button>
+
+            <button
+              className="logout-button"
+              onClick={handleLogout}
+              disabled={authLoading}
+            >
+              Logout
+            </button>
+          </div>
         </header>
 
         <div className="page-content">

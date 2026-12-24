@@ -1221,3 +1221,135 @@ main.main-area {
     padding: 18px;
   }
 }
+
+/* AUTHENTICATION SCREENS */
+
+.auth-screen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at top left, rgba(155, 124, 255, 0.15), transparent 38%),
+    radial-gradient(circle at bottom right, rgba(84, 217, 239, 0.10), transparent 35%),
+    #090b16;
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 440px;
+  padding: 38px;
+  border: 1px solid rgba(164, 157, 255, 0.2);
+  border-radius: 20px;
+  background: rgba(19, 21, 38, 0.96);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.35);
+}
+
+.auth-card > .brand-icon {
+  margin: 0 auto 14px;
+}
+
+.auth-card > h1,
+.auth-card > .auth-subtitle {
+  text-align: center;
+}
+
+.auth-card > h1 {
+  margin-bottom: 5px;
+}
+
+.auth-subtitle {
+  margin-bottom: 28px;
+  color: #aaa7c5;
+  font-size: 13px;
+}
+
+.auth-card h2 {
+  margin-bottom: 8px;
+}
+
+.auth-card form {
+  margin-top: 22px;
+}
+
+.auth-submit {
+  width: 100%;
+  margin-top: 24px;
+}
+
+.auth-switch {
+  margin-top: 22px;
+  text-align: center;
+  color: #aaa7c5;
+  font-size: 13px;
+}
+
+.auth-link {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #b49aff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.auth-link:hover {
+  color: #54d9ef;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: right;
+}
+
+.user-info strong {
+  color: #f1efff;
+  font-size: 13px;
+}
+
+.user-info small {
+  color: #aaa7c5;
+  font-size: 11px;
+}
+
+.logout-button {
+  padding: 10px 15px;
+  border: 1px solid rgba(255, 110, 130, 0.35);
+  border-radius: 10px;
+  background: rgba(255, 110, 130, 0.08);
+  color: #ff9aa8;
+  cursor: pointer;
+}
+
+.logout-button:hover {
+  background: rgba(255, 110, 130, 0.16);
+}
+
+.logout-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 600px) {
+  .auth-card {
+    padding: 26px 20px;
+  }
+
+  .topbar-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .user-info {
+    display: none;
+  }
+}

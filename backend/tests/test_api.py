@@ -1,5 +1,7 @@
 """Tests for the FastAPI workflow endpoints."""
-
+import pytest
+from types import SimpleNamespace
+from backend.api.auth_security import get_current_user
 from fastapi.testclient import TestClient
 
 from backend.api.main import app, workflow_service
@@ -10,6 +12,15 @@ from backend.api.service import (
 
 
 client = TestClient(app)
+
+@pytest.fixture(autouse=True)
+def authenticated_test_user():
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(
+        id="test-user",
+        is_active=True,
+    )
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 def sample_workflow_response():

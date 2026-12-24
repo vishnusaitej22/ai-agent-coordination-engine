@@ -1,32 +1,58 @@
+
 """End-to-end M7 integration tests covering orchestration, M3/M5/M6 wiring, DB, and extended APIs."""
 
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 
+import pytest
 from fastapi.testclient import TestClient
 
 from backend.api import main as api_main
+from backend.api.auth_security import get_current_user
 from backend.api.service import WorkflowService
 from backend.database.connection import configure_engine, init_db
 from backend.orchestration.graph import build_workflow
-from backend.orchestration.nodes import WorkflowNodeDependencies, _FallbackMemoryManager
+from backend.orchestration.nodes import (
+    WorkflowNodeDependencies,
+    _FallbackMemoryManager,
+)
 from backend.orchestration.state import create_initial_state
 from backend.workflows.business_workflow import BusinessWorkflowRunner
 from backend.workflows.workflow_manager import WorkflowManager
+
+
+@pytest.fixture(autouse=True)
+def authenticated_test_user():
+    """Provide a test user for endpoints requiring authentication."""
+    api_main.app.dependency_overrides[get_current_user] = (
+        lambda: SimpleNamespace(
+            id="test-user",
+            is_active=True,
+        )
+    )
+    yield
+    api_main.app.dependency_overrides.pop(get_current_user, None)
 
 
 def _build_isolated_service(tmp_path: Path) -> WorkflowService:
     db_url = f"sqlite:///{tmp_path / 'test_m7.db'}"
     configure_engine(db_url)
     init_db()
-    deps = WorkflowNodeDependencies(memory_manager=_FallbackMemoryManager())
+    deps = WorkflowNodeDependencies(
+        memory_manager=_FallbackMemoryManager()
+    )
     manager = WorkflowManager(persist_to_db=True)
     return WorkflowService(deps=deps, manager=manager)
 
 
-def test_end_to_end_workflow_with_real_m5_and_memory(tmp_path: Path) -> None:
-    deps = WorkflowNodeDependencies(memory_manager=_FallbackMemoryManager())
+def test_end_to_end_workflow_with_real_m5_and_memory(
+    tmp_path: Path,
+) -> None:
+    deps = WorkflowNodeDependencies(
+        memory_manager=_FallbackMemoryManager()
+    )
     workflow = build_workflow(deps=deps)
 
     state = create_initial_state(
@@ -53,14 +79,21 @@ def test_end_to_end_workflow_with_real_m5_and_memory(tmp_path: Path) -> None:
     assert result["final_result"] is not None
     assert "decision_agent" in result["agent_outputs"]
 
-    # Verify M6 memory hooks populated short-term, shared, and long-term stores.
     assert len(deps.memory_manager.get_short_term("sess-e2e-1")) == 2
-    assert "analysis_agent" in deps.memory_manager.get_shared_context("wf-e2e-001")
-    assert len(deps.memory_manager.retrieve_long_term("sales performance")) == 1
+    assert "analysis_agent" in deps.memory_manager.get_shared_context(
+        "wf-e2e-001"
+    )
+    assert len(
+        deps.memory_manager.retrieve_long_term("sales performance")
+    ) == 1
 
 
-def test_business_workflow_runner_with_m3_execution_tool(tmp_path: Path) -> None:
-    deps = WorkflowNodeDependencies(memory_manager=_FallbackMemoryManager())
+def test_business_workflow_runner_with_m3_execution_tool(
+    tmp_path: Path,
+) -> None:
+    deps = WorkflowNodeDependencies(
+        memory_manager=_FallbackMemoryManager()
+    )
     runner = BusinessWorkflowRunner(deps=deps)
 
     paused = runner.run(
@@ -89,7 +122,10 @@ def test_business_workflow_runner_with_m3_execution_tool(tmp_path: Path) -> None
     assert "execution_tool" in completed["agents_executed"]
 
 
-def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) -> None:
+def test_extended_api_endpoints_and_db_persistence(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
     service = _build_isolated_service(tmp_path)
     monkeypatch.setattr(api_main, "workflow_service", service)
     client = TestClient(api_main.app)
@@ -120,7 +156,6 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
     wf_id = created.json()["workflow_id"]
     assert created.json()["status"] == "waiting_for_approval"
 
-    # Approve via /approve alias using boolean payload.
     approved = client.post(
         f"/api/v1/workflows/{wf_id}/approve",
         json={"approved": True, "comment": "Looks good"},
@@ -128,7 +163,9 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
     assert approved.status_code == 200
     assert approved.json()["status"] == "completed"
 
-    detail = client.get(f"/api/v1/workflows/{wf_id}/detail")
+    detail = client.get(
+        f"/api/v1/workflows/{wf_id}/detail"
+    )
     assert detail.status_code == 200
     assert detail.json()["task_id"] == "TASK-DB-001"
     assert detail.json()["analysis_result"] is not None
@@ -139,10 +176,14 @@ def test_extended_api_endpoints_and_db_persistence(tmp_path: Path, monkeypatch) 
     assert listed.status_code == 200
     assert listed.json()["total"] == 1
 
-    agent_status = client.get("/api/v1/agents/analysis_agent/status")
+    agent_status = client.get(
+        "/api/v1/agents/analysis_agent/status"
+    )
     assert agent_status.status_code == 200
     assert agent_status.json()["total_recent"] == 1
 
-    short_term = client.get("/api/v1/memory/short-term/sess-api-1")
+    short_term = client.get(
+        "/api/v1/memory/short-term/sess-api-1"
+    )
     assert short_term.status_code == 200
     assert len(short_term.json()["items"]) == 2

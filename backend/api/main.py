@@ -5,8 +5,11 @@ from __future__ import annotations
 import os
 from typing import Any, Optional
 
-from fastapi import Body, FastAPI, HTTPException, Query
+from fastapi import Body, Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+
+from backend.api.auth_routes import router as auth_router
+from backend.api.auth_security import get_current_user
 
 from backend.api.schemas import (
     AgentInfo,
@@ -44,6 +47,8 @@ def create_app(service: Optional[WorkflowService] = None) -> FastAPI:
         allow_headers=["*"],
     )
 
+    application.include_router(auth_router)
+
     return application
 
 
@@ -68,6 +73,7 @@ def health_check() -> dict[str, str]:
     response_model=WorkflowResponse,
     status_code=201,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def create_workflow(request: WorkflowRequest) -> WorkflowResponse:
     """Submit and execute a new workflow."""
@@ -87,6 +93,7 @@ def create_workflow(request: WorkflowRequest) -> WorkflowResponse:
     "/api/v1/workflows",
     response_model=WorkflowListResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def list_workflows(
     status: Optional[WorkflowStatus] = Query(default=None),
@@ -101,6 +108,7 @@ def list_workflows(
     "/api/v1/workflows/{workflow_id}",
     response_model=WorkflowResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def get_workflow(workflow_id: str) -> WorkflowResponse:
     """Get the latest status and result of a workflow."""
@@ -120,6 +128,7 @@ def get_workflow(workflow_id: str) -> WorkflowResponse:
     "/api/v1/workflows/{workflow_id}/detail",
     response_model=WorkflowDetailResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def get_workflow_detail(workflow_id: str) -> WorkflowDetailResponse:
     """Get detailed workflow state including intermediate agent outputs."""
@@ -139,6 +148,7 @@ def get_workflow_detail(workflow_id: str) -> WorkflowDetailResponse:
     "/api/v1/workflows/{workflow_id}/results",
     response_model=WorkflowResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def get_workflow_results(workflow_id: str) -> WorkflowResponse:
     """Get the final workflow output."""
@@ -149,6 +159,7 @@ def get_workflow_results(workflow_id: str) -> WorkflowResponse:
     "/api/v1/workflows/{workflow_id}/approval",
     response_model=WorkflowResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def submit_approval(
     workflow_id: str,
@@ -187,6 +198,7 @@ def submit_approval(
     "/api/v1/workflows/{workflow_id}/approve",
     response_model=WorkflowResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def approve_workflow_alias(
     workflow_id: str,
@@ -213,6 +225,7 @@ def approve_workflow_alias(
     "/api/v1/workflows/{workflow_id}/cancel",
     response_model=WorkflowResponse,
     tags=["workflows"],
+    dependencies=[Depends(get_current_user)],
 )
 def cancel_workflow(workflow_id: str) -> WorkflowResponse:
     """Cancel a pending or paused workflow."""
@@ -230,13 +243,22 @@ def cancel_workflow(workflow_id: str) -> WorkflowResponse:
         ) from exc
 
 
-@app.get("/api/v1/agents", response_model=list[AgentInfo], tags=["agents"])
+@app.get(
+    "/api/v1/agents",
+    response_model=list[AgentInfo],
+    tags=["agents"],
+    dependencies=[Depends(get_current_user)],
+)
 def list_agents() -> list[AgentInfo]:
     """List all registered specialized agents and their status."""
     return workflow_service.get_agent_catalog()
 
 
-@app.get("/api/v1/agents/{agent_name}/status", tags=["agents"])
+@app.get(
+    "/api/v1/agents/{agent_name}/status",
+    tags=["agents"],
+    dependencies=[Depends(get_current_user)],
+)
 def get_agent_status(agent_name: str) -> dict[str, Any]:
     """Return recent execution history and status for a specific agent."""
     try:
@@ -248,7 +270,11 @@ def get_agent_status(agent_name: str) -> dict[str, Any]:
         ) from exc
 
 
-@app.get("/api/v1/memory/short-term/{session_id}", tags=["memory"])
+@app.get(
+    "/api/v1/memory/short-term/{session_id}",
+    tags=["memory"],
+    dependencies=[Depends(get_current_user)],
+)
 def get_short_term_memory(
     session_id: str,
     limit: int = Query(default=10, ge=1, le=100),
@@ -257,13 +283,21 @@ def get_short_term_memory(
     return workflow_service.get_short_term_memory(session_id, limit=limit)
 
 
-@app.get("/api/v1/memory/shared/{workflow_id}", tags=["memory"])
+@app.get(
+    "/api/v1/memory/shared/{workflow_id}",
+    tags=["memory"],
+    dependencies=[Depends(get_current_user)],
+)
 def get_shared_workflow_memory(workflow_id: str) -> dict[str, Any]:
     """Retrieve shared inter-agent context stored for a workflow via M6."""
     return workflow_service.get_shared_memory(workflow_id)
 
 
-@app.post("/api/v1/memory/long-term/search", tags=["memory"])
+@app.post(
+    "/api/v1/memory/long-term/search",
+    tags=["memory"],
+    dependencies=[Depends(get_current_user)],
+)
 def search_long_term_memory(payload: MemorySearchRequest) -> dict[str, Any]:
     """Search persistent long-term semantic memory via M6."""
     return workflow_service.search_long_term_memory(
