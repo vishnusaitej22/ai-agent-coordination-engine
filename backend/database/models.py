@@ -37,6 +37,7 @@ class WorkflowModel(Base):
     research_result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     analysis_result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     decision_result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    execution_result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     agent_outputs: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     final_result: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     error: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)

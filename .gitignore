@@ -24,4 +24,10 @@ htmlcov/
 
 # Database
 *.db
+*.sqlite3
+/memory.sqlite3
+*.backup*
+
+# Runtime memory and vector database
 backend/data/
+chroma_db/

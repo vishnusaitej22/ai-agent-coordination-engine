@@ -84,5 +84,5 @@ python -m pytest M5 M3_Tools -v
 | Analysis Agent | Completed |
 | Decision Agent | Completed |
 | M3 Tools Integration | Completed |
-| Shared Schema Approval | Pending M7 confirmation |
-| LangGraph Workflow Integration | Pending M7 integration |
+| Shared Schema Approval | Completed (Approved by M1 & M7) |
+| LangGraph Workflow Integration | Completed (`backend/orchestration/nodes.py`) |

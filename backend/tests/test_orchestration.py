@@ -164,7 +164,12 @@ def test_decision_agent_sets_approval_pending_when_required():
         workflow_id="workflow-test",
         task_id="task-test",
         user_request="Choose an option",
-        context={"requires_approval": True},
+        context={
+            "requires_approval": True,
+            "available_options": [
+                {"name": "Option A", "cost": 5, "benefit": 10, "risk": 2}
+            ],
+        },
     )
 
     result = nodes.decision_agent(state)
@@ -186,3 +191,96 @@ def test_decision_agent_skips_approval_when_not_required():
     result = nodes.decision_agent(state)
     assert result["requires_approval"] is False
     assert result["approval_status"] == "not_required"
+
+
+class FakeResponseAgent:
+    def __init__(self):
+        self.received_context = None
+
+    def execute(self, input_data):
+        self.received_context = input_data.context
+        return {
+            "task_id": input_data.task_id,
+            "agent_name": "response_agent",
+            "status": "completed",
+            "result": {"summary": "Response generated using memory."},
+            "error": None,
+        }
+
+
+def test_response_agent_receives_loaded_memory():
+    nodes = WorkflowNodes()
+    fake_agent = FakeResponseAgent()
+    nodes.deps.response_agent = fake_agent
+
+    memory_data = {
+        "short_term": [{"content": "Previous user preference"}],
+        "shared": [{"content": "Previous workflow result"}],
+    }
+
+    state = create_initial_state(
+        workflow_id="memory-test",
+        task_id="memory-task",
+        user_request="Continue my previous task",
+        context={"memory": memory_data},
+    )
+
+    result = nodes.response_agent(state)
+
+    assert fake_agent.received_context["memory"] == memory_data
+    assert result["final_result"]["summary"] == (
+        "Response generated using memory."
+    )
+
+def test_response_agent_does_not_invent_recommendation_when_no_decision():
+    nodes = WorkflowNodes()
+
+    fake_agent = FakeResponseAgent()
+    nodes.deps.response_agent = fake_agent
+
+    state = create_initial_state(
+        workflow_id="no-decision-test",
+        task_id="no-decision-task",
+        user_request="Analyze business performance and recommend actions.",
+        context={},
+    )
+
+    state["analysis_result"] = {
+        "key_findings": [
+            "Sales changed by -16.00%",
+            "Customer complaints: 18",
+            "Customer satisfaction is 76%",
+        ],
+        "identified_problems": ["Sales have decreased"],
+        "trends_and_patterns": ["Negative sales trend detected"],
+        "analysis_summary": "Sales have decreased.",
+    }
+
+    state["decision_result"] = {
+        "recommended_decision": "No decision available",
+        "reasoning": (
+            "No valid decision options with supporting cost, "
+            "benefit, and risk data were provided."
+        ),
+    }
+
+    result = nodes.response_agent(state)
+
+    assert fake_agent.received_context is None
+    assert result["final_result"]["recommendation"] is None
+    assert "No recommendation is available." in (
+        result["final_result"]["final_response"]
+    )
+    assert "Optimize Marketing & Retention" not in str(
+        result["agent_outputs"]["response_agent"]
+    )
+
+    final_response = result["final_result"]["final_response"]
+
+    assert "Sales changed by -16.00%" in final_response
+    assert "Customer complaints: 18" in final_response
+    assert "Sales have decreased" in final_response
+    assert result["final_result"]["key_findings"] == (
+        state["analysis_result"]["key_findings"]
+    )
+    assert result["final_result"]["recommendation"] is None

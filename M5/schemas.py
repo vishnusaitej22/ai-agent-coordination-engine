@@ -3,9 +3,9 @@
 M5 Pydantic Schemas
 AI Agent Coordination Engine
 
-Status: PROVISIONAL
-These schemas follow the M1 documented agent contracts.
-Final approval from M7 is still pending.
+Status: APPROVED
+These schemas follow the M1 documented agent contracts
+and are approved and integrated by M7.
 """
 
 from typing import Any, Literal
@@ -28,6 +28,7 @@ class AgentError(BaseModel):
     code: str = Field(min_length=1)
     message: str = Field(min_length=1)
     details: str | None = None
+    agent_name: str | None = None
 
 
 class AgentInput(BaseModel):
