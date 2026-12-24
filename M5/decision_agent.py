@@ -1,9 +1,7 @@
 import sys
 from pathlib import Path
 
-# ==========================================
-# PROJECT ROOT PATH
-# ==========================================
+
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -11,9 +9,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 
-# ==========================================
-# IMPORTS
-# ==========================================
+
 
 from schemas import (
     AgentInput,
@@ -28,18 +24,14 @@ from schemas import (
 from M3_Tools.tools import compare_options
 
 
-# ==========================================
-# DECISION AGENT
-# ==========================================
+
 
 class DecisionAgent:
 
     def __init__(self):
         self.agent_name = "decision_agent"
 
-    # ==========================================
-    # 1. NORMALIZE SCORES
-    # ==========================================
+    
 
     def normalize_scores(self, options):
 
@@ -81,9 +73,7 @@ class DecisionAgent:
 
         return benefit_scores, cost_scores, risk_scores
 
-    # ==========================================
-    # 2. EXISTING DECISION BUSINESS LOGIC
-    # ==========================================
+
 
     def decide(self, agent_input: DecisionInput) -> DecisionResult:
 
@@ -256,10 +246,7 @@ class DecisionAgent:
             reasoning=reasoning
         )
 
-    # ==========================================
-    # 3. STANDARD AGENT RESPONSE
-    # ==========================================
-
+  
     def decide_response(
         self,
         agent_input: DecisionInput
@@ -293,9 +280,7 @@ class DecisionAgent:
                 )
             )
 
-    # ==========================================
-    # 4. COMMON EXECUTE METHOD
-    # ==========================================
+
 
     def execute(self, input_data: AgentInput) -> AgentResponse:
 
@@ -342,9 +327,7 @@ class DecisionAgent:
             )
 
 
-# ==========================================
-# 5. STANDALONE EXECUTION
-# ==========================================
+
 
 if __name__ == "__main__":
 
