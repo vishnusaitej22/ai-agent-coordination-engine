@@ -610,19 +610,75 @@ class WorkflowNodes:
             if not options:
                 options = research.get("suggested_options") or []
 
-            # Do not invent decision options or scoring values.
+            # Generate qualitative suggestions when no scored options exist.
+            # These suggestions are grounded in analysis findings and are not
+            # presented as numerically evaluated decisions.
             if not options:
+                analysis = state.get("analysis_result") or {}
+                problems = analysis.get("identified_problems") or []
+                findings = analysis.get("key_findings") or []
+                request = str(state.get("user_request") or "").casefold()
+
+                suggestions = []
+
+                for problem in problems:
+                    text = str(problem).casefold()
+
+                    if "sales" in text and any(
+                        word in text for word in ("decreas", "declin", "drop", "fall")
+                    ):
+                        suggestions.append(
+                            "Investigate the sales decline by reviewing recent "
+                            "sales trends, customer segments, and business changes."
+                        )
+
+                    if "complaint" in text:
+                        suggestions.append(
+                            "Review customer complaint categories, resolve recurring "
+                            "issues, and follow up with affected customers."
+                        )
+
+                    if "satisfaction" in text:
+                        suggestions.append(
+                            "Collect customer feedback and address the issues "
+                            "affecting customer satisfaction."
+                        )
+
+                if "retention" in request:
+                    suggestions.append(
+                        "Identify customers who may be at risk of leaving and "
+                        "follow up with them using feedback-led support."
+                    )
+
+                if not suggestions:
+                    suggestions.append(
+                        "Review the identified problems and key findings, "
+                        "prioritize the most important issue, and monitor the "
+                        "results of corrective actions."
+                    )
+
+                # Remove duplicate suggestions while preserving their order.
+                suggestions = list(dict.fromkeys(suggestions))
+
+                recommendation = "Suggested actions: " + " ".join(suggestions)
+                reasoning = (
+                    "These qualitative suggestions are based on the available "
+                    "analysis findings and the user's request. No decision options "
+                    "were supplied, so costs, benefits, risks, and weighted scores "
+                    "were not evaluated."
+                )
+
                 result = {
                     "evaluated_options": [],
                     "risks_and_benefits": {
                         "options": [],
-                        "comparison_note": "No valid decision options were supplied.",
+                        "comparison_note": (
+                            "No quantitative comparison was performed because "
+                            "no decision options were supplied."
+                        ),
                     },
-                    "recommended_decision": "No decision available",
-                    "reasoning": (
-                        "A recommendation cannot be made because no valid decision "
-                        "options with supporting cost, benefit, and risk data were provided."
-                    ),
+                    "recommended_decision": recommendation,
+                    "reasoning": reasoning,
                 }
 
                 response_data = {
@@ -637,7 +693,6 @@ class WorkflowNodes:
                     state, "decision_agent", response_data
                 )
 
-                # Preserve approval requirements even when no options exist.
                 requires_approval = bool(
                     ctx.get("requires_approval")
                     or ctx.get("require_approval")

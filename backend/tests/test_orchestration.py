@@ -284,3 +284,35 @@ def test_response_agent_does_not_invent_recommendation_when_no_decision():
         state["analysis_result"]["key_findings"]
     )
     assert result["final_result"]["recommendation"] is None
+
+def test_decision_agent_generates_qualitative_suggestions_without_options():
+    nodes = WorkflowNodes()
+
+    state = create_initial_state(
+        workflow_id="qualitative-decision-test",
+        task_id="qualitative-decision-task",
+        user_request=(
+            "Analyze sales performance and recommend ways "
+            "to improve customer retention."
+        ),
+        context={},
+    )
+    state["analysis_result"] = {
+        "key_findings": ["Sales changed by -16.00%"],
+        "identified_problems": ["Sales have decreased"],
+        "trends_and_patterns": ["Negative sales trend detected"],
+        "analysis_summary": "Sales have decreased.",
+    }
+
+    result = nodes.decision_agent(state)
+    decision = result["decision_result"]
+
+    assert result["status"] == "running"
+    assert decision["evaluated_options"] == []
+    assert "Investigate the sales decline" in decision["recommended_decision"]
+    assert "customer" in decision["recommended_decision"].casefold()
+    assert "No quantitative comparison was performed" in (
+        decision["risks_and_benefits"]["comparison_note"]
+    )
+    assert "weighted scores were not evaluated" in decision["reasoning"]
+
