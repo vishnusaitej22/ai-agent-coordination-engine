@@ -24,8 +24,18 @@ class PlanningAgent(BaseAgent):
             input_schema=AgentInput,
             response_schema=AgentResponse,
             error_schema=AgentError,
-            llm=llm if llm is not None else get_llm(),
+            llm=llm if llm is not None else self._optional_llm(),
         )
+
+    @staticmethod
+    def _optional_llm():
+        """Return no model only when an LLM provider is not configured."""
+        try:
+            return get_llm()
+        except ValueError as exc:
+            if "LLM provider is not configured" in str(exc):
+                return None
+            raise
 
     @staticmethod
     def _extract_json(text: str) -> dict[str, Any]:
@@ -141,6 +151,36 @@ Return ONLY one valid JSON object with exactly these fields:
 }}
 """.strip()
 
+    @staticmethod
+    def _build_fallback_plan(
+        user_request: str,
+        context: dict[str, Any],
+    ) -> dict[str, Any]:
+        """Create an evidence-focused plan without requiring an LLM."""
+
+        return {
+            "objective": user_request.strip(),
+            "tasks": [
+                "Identify the user's objective, scope, and available context.",
+                "Collect and organize evidence explicitly supplied with the request.",
+                "Evaluate the available evidence, identify information gaps, and prepare the result.",
+            ],
+            "research_questions": [
+                "What relevant facts, metrics, and supporting evidence are explicitly available?",
+                "What information is missing or needs verification before reaching a conclusion?",
+            ],
+            "required_evidence": [
+                "Documents, datasets, and metrics explicitly supplied in the workflow context.",
+                "Relevant facts and sources needed to address the user's request.",
+                "Any missing information that must be collected or verified.",
+            ],
+            "success_criteria": [
+                "The plan addresses the user's stated objective.",
+                "Conclusions are based only on supplied or verified evidence.",
+                "Missing information and limitations are clearly identified.",
+            ],
+        }
+
     def execute(
         self,
         input_data: BaseModel | dict[str, Any],
@@ -150,22 +190,28 @@ Return ONLY one valid JSON object with exactly these fields:
         validated_input = self.validate_input(input_data)
 
         try:
-            prompt = self._build_prompt(
-                user_request=validated_input.user_request,
-                context=validated_input.context,
-            )
-
-            llm_result = self.invoke_llm(prompt)
-            content = getattr(llm_result, "content", llm_result)
-
-            if isinstance(content, list):
-                content = "\n".join(
-                    block.get("text", "")
-                    for block in content
-                    if isinstance(block, dict)
+            if self.llm is None:
+                plan = self._build_fallback_plan(
+                    user_request=validated_input.user_request,
+                    context=validated_input.context or {},
+                )
+            else:
+                prompt = self._build_prompt(
+                    user_request=validated_input.user_request,
+                    context=validated_input.context or {},
                 )
 
-            plan = self._extract_json(content)
+                llm_result = self.invoke_llm(prompt)
+                content = getattr(llm_result, "content", llm_result)
+
+                if isinstance(content, list):
+                    content = "\n".join(
+                        block.get("text", "")
+                        for block in content
+                        if isinstance(block, dict)
+                    )
+
+                plan = self._extract_json(content)
 
             return self.create_success_response(
                 task_id=validated_input.task_id,

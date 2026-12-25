@@ -32,8 +32,18 @@ class ResearchAgent(BaseAgent):
             input_schema=AgentInput,
             response_schema=AgentResponse,
             error_schema=AgentError,
-            llm=llm if llm is not None else get_llm(),
+            llm=llm if llm is not None else self._optional_llm(),
         )
+
+    @staticmethod
+    def _optional_llm():
+        """Return no model only when an LLM provider is not configured."""
+        try:
+            return get_llm()
+        except ValueError as exc:
+            if "LLM provider is not configured" in str(exc):
+                return None
+            raise
 
     @classmethod
     def _extract_metrics(
@@ -47,11 +57,11 @@ class ResearchAgent(BaseAgent):
         patterns = {
             "previous_sales": (
                 r"previous\s+(?:(?:month(?:'s)?|monthly)\s+)?sales"
-                r"\s*(?:were|was|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
+                r"\s*(?:were|was|are|is|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
             ),
             "current_sales": (
                 r"current\s+(?:(?:month(?:'s)?|monthly)\s+)?sales"
-                r"\s*(?:were|was|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
+                r"\s*(?:were|was|are|is|of|:|=)?\s*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d+)?)"
             ),
             "customer_complaints": (
                 r"customer\s+complaints"
@@ -247,8 +257,8 @@ Return ONLY valid JSON with exactly these fields:
             documents = self._get_documents(context)
             evidence = self._retrieve_evidence(questions, documents)
 
-            # Only use the LLM when actual evidence is available.
-            if evidence:
+            # Use the LLM when available; otherwise preserve supplied evidence.
+            if evidence and self.llm is not None:
                 prompt = self._build_prompt(
                     user_request=validated_input.user_request,
                     plan=plan,
@@ -266,6 +276,24 @@ Return ONLY valid JSON with exactly these fields:
                     )
 
                 research = self._extract_json(content)
+
+            elif evidence:
+                findings = [
+                    document["content"].strip()
+                    for document in evidence
+                    if isinstance(document.get("content"), str)
+                    and document["content"].strip()
+                ]
+
+                research = {
+                    "findings": findings,
+                    "evidence_summary": [
+                        f"Retrieved {len(evidence)} document(s) from supplied workflow context."
+                    ],
+                    "limitations": [
+                        "LLM summarization is unavailable; findings are presented as supplied evidence without synthesis."
+                    ],
+                }
 
             else:
                 research = {
@@ -305,12 +333,6 @@ Return ONLY valid JSON with exactly these fields:
                 limitations = [
                     "No external research documents were supplied; business metrics were extracted directly from the user request."
                 ]
-
-            if missing_metrics:
-                limitations.append(
-                    "Business metrics not supplied: "
-                    + ", ".join(missing_metrics)
-                )
 
             if missing_metrics:
                 limitations.append(
