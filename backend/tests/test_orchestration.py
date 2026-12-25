@@ -361,3 +361,28 @@ def test_decision_agent_handles_plain_text_options_qualitatively():
     assert "No quantitative comparison was performed" in (
         decision["risks_and_benefits"]["comparison_note"]
     )
+
+def test_analysis_agent_receives_metrics_from_root_context():
+    nodes = WorkflowNodes()
+    nodes.deps.memory_manager = None
+
+    state = create_initial_state(
+        workflow_id="root-context-analysis-test",
+        task_id="root-context-analysis-task",
+        user_request="Analyze sales and customer metrics.",
+        context={
+            "previous_sales": 50000,
+            "current_sales": 42000,
+            "customer_complaints": 18,
+            "customer_satisfaction": 76,
+        },
+    )
+
+    result = nodes.analysis_agent(state)
+    analysis = result["analysis_result"]
+
+    assert "Sales decreased by 8000.00" in analysis["key_findings"]
+    assert "Sales changed by -16.00%" in analysis["key_findings"]
+    assert "Customer complaints: 18" in analysis["key_findings"]
+    assert "Customer satisfaction is 76%" in analysis["key_findings"]
+    assert "Sales have decreased" in analysis["identified_problems"]

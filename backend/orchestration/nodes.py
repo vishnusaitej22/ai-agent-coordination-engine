@@ -582,7 +582,16 @@ class WorkflowNodes:
             research_data = (
                 research_result.get("research_data")
                 or ctx.get("research_data")
-                or {}
+                or {
+                    key: ctx[key]
+                    for key in (
+                        "previous_sales",
+                        "current_sales",
+                        "customer_complaints",
+                        "customer_satisfaction",
+                    )
+                    if key in ctx
+                }
             )
             result, response_data = self._run_agent_with_response(
                 self.deps.analysis_agent,
