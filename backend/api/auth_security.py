@@ -1,9 +1,12 @@
-﻿from datetime import datetime, timedelta, timezone
+﻿
+"""Authentication security utilities."""
+
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 import jwt
 from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pwdlib import PasswordHash
 from sqlalchemy.orm import Session
 
@@ -14,9 +17,8 @@ from backend.database.models import UserModel
 
 password_hash = PasswordHash.recommended()
 
-oauth2_scheme = OAuth2PasswordBearer(
-    tokenUrl="/api/v1/auth/login"
-)
+# Swagger HTTP Bearer authentication
+oauth2_scheme = HTTPBearer()
 
 
 def hash_password(password: str) -> str:
@@ -53,7 +55,10 @@ def create_access_token(user_id: str) -> str:
 
 
 def get_current_user(
-    token: Annotated[str, Depends(oauth2_scheme)],
+    credentials: Annotated[
+        HTTPAuthorizationCredentials,
+        Depends(oauth2_scheme),
+    ],
     db: Annotated[Session, Depends(get_db)],
 ) -> UserModel:
     """Validate JWT and return the authenticated active user."""
@@ -68,12 +73,15 @@ def get_current_user(
     if not settings.jwt_secret_key:
         raise RuntimeError("JWT_SECRET_KEY is not configured.")
 
+    token = credentials.credentials
+
     try:
         payload = jwt.decode(
             token,
             settings.jwt_secret_key.get_secret_value(),
             algorithms=["HS256"],
         )
+
         user_id = payload.get("sub")
 
         if not isinstance(user_id, str) or not user_id:
