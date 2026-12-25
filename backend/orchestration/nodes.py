@@ -267,6 +267,11 @@ def _try_load_agent(module_path: str, class_name: str):
         cls = getattr(mod, class_name, None)
         return cls() if cls is not None else None
     except Exception:
+        logger.exception(
+            "Failed to load %s from %s; using fallback",
+            class_name,
+            module_path,
+        )
         return None
 
 
