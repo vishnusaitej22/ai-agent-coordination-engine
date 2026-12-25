@@ -615,6 +615,15 @@ class WorkflowNodes:
             if not options:
                 options = research.get("suggested_options") or []
 
+            # Separate qualitative text options from M5's scored dictionary options.
+            qualitative_options = []
+
+            if isinstance(options, list) and options and all(
+                isinstance(option, str) for option in options
+            ):
+                qualitative_options = options
+                options = []
+
             # Generate qualitative suggestions when no scored options exist.
             # These suggestions are grounded in analysis findings and are not
             # presented as numerically evaluated decisions.
@@ -625,6 +634,12 @@ class WorkflowNodes:
                 request = str(state.get("user_request") or "").casefold()
 
                 suggestions = []
+
+                for option in qualitative_options:
+                    suggestions.append(
+                        f"Consider '{option}'. Assess its actual cost, expected benefit, "
+                        "and risks before implementation."
+                    )
 
                 for problem in problems:
                     text = str(problem).casefold()
@@ -679,7 +694,7 @@ class WorkflowNodes:
                         "options": [],
                         "comparison_note": (
                             "No quantitative comparison was performed because "
-                            "no decision options were supplied."
+                            "no quantitatively scored decision options were supplied."
                         ),
                     },
                     "recommended_decision": recommendation,

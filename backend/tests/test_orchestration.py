@@ -316,3 +316,48 @@ def test_decision_agent_generates_qualitative_suggestions_without_options():
     )
     assert "weighted scores were not evaluated" in decision["reasoning"]
 
+def test_decision_agent_handles_plain_text_options_qualitatively():
+    nodes = WorkflowNodes()
+
+    state = create_initial_state(
+        workflow_id="plain-text-options-test",
+        task_id="plain-text-options-task",
+        user_request="Recommend actions to improve sales and customer satisfaction.",
+        context={
+            "available_options": [
+                "Improve digital marketing",
+                "Provide customer loyalty offers",
+                "Improve customer support",
+            ],
+            "evaluation_criteria": [
+                "Expected sales improvement",
+                "Customer satisfaction",
+                "Implementation cost",
+            ],
+        },
+    )
+
+    state["analysis_result"] = {
+        "key_findings": ["Sales changed by -16.00%"],
+        "identified_problems": [
+            "Sales have decreased",
+            "Customer complaints are increasing",
+            "Customer satisfaction is declining",
+        ],
+        "analysis_summary": "Sales and customer satisfaction need improvement.",
+    }
+
+    result = nodes.decision_agent(state)
+    decision = result["decision_result"]
+    recommendation = decision["recommended_decision"]
+
+    assert result["status"] == "running"
+    assert decision["evaluated_options"] == []
+
+    assert "Improve digital marketing" in recommendation
+    assert "Provide customer loyalty offers" in recommendation
+    assert "Improve customer support" in recommendation
+
+    assert "No quantitative comparison was performed" in (
+        decision["risks_and_benefits"]["comparison_note"]
+    )
