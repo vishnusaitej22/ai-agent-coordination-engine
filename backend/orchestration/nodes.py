@@ -692,9 +692,9 @@ class WorkflowNodes:
                 recommendation = "Suggested actions: " + " ".join(suggestions)
                 reasoning = (
                     "These qualitative suggestions are based on the available "
-                    "analysis findings and the user's request. No decision options "
-                    "were supplied, so costs, benefits, risks, and weighted scores "
-                    "were not evaluated."
+                    "analysis findings and the user's request. No quantitatively "
+                    "scored decision options were supplied, so costs, benefits, "
+                    "risks, and weighted scores were not evaluated."
                 )
 
                 result = {
